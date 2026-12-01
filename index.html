@@ -597,7 +597,7 @@ function refreshAfterMutation(col,id,data,removed,action){
     return true;
   });
 }
-var SHEETS_SYNC_COLLECTIONS=['filaments','printers','products','customers','sales','wastage','transfers','supplies'];
+var SHEETS_SYNC_COLLECTIONS=['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing'];
 function shouldAutoSyncCollection(col){
   return SHEETS_SYNC_COLLECTIONS.indexOf(col)>=0;
 }
@@ -2217,7 +2217,15 @@ function refresh(silent){
 }
 
 /* ---------- boot ---------- */
-function onDocs(col,docs){
+var collectionSignatures={};
+function onDocs(col,docs,fromLiveSubscription){
+  var signature=JSON.stringify(docs||[]);
+  var previousSignature=collectionSignatures[col];
+  var changed=previousSignature!==undefined&&previousSignature!==signature;
+  collectionSignatures[col]=signature;
+  // Supabase polling and workspace snapshots can call this repeatedly. Ignore
+  // identical snapshots so unchanged collections do not re-render the CRM.
+  if(fromLiveSubscription&&previousSignature!==undefined&&!changed)return;
   if(col==='settings'){
     var m=docs.find(function(d){return d.id==='main';});
     state.settings=Object.assign({currency:'INR',lowStock:200,powerRate:DEFAULT_RATE,googleSheetsUrl:'',lastSheetsSync:''},m||{});
@@ -2226,8 +2234,12 @@ function onDocs(col,docs){
   if(!state.ready&&COLS.every(function(c){return state.loaded[c];}))state.ready=true;
   if(state.ready){
     renderContent();setStamp();
-    // Do not trigger Sheets sync on every load/refresh. Sync is queued only
-    // after a successful user save/delete, preventing repeated writes.
+    // A changed live snapshot means another session/device updated this
+    // collection. Queue a report sync; local saves queue their own sync after
+    // their verified refresh path, so they do not depend on polling.
+    if(fromLiveSubscription&&changed&&shouldAutoSyncCollection(col)){
+      queueAutoSheetsSync('remote:'+col,0);
+    }
   }
 }
 function boot(){
@@ -2266,7 +2278,7 @@ function boot(){
     renderNotice();
     if(backend.warning)toast(backend.warning,true);
     COLS.forEach(function(c){
-      backend.subscribe(c,function(docs){onDocs(c,docs);},function(err){
+      backend.subscribe(c,function(docs){onDocs(c,docs,true);},function(err){
         if(state.storage==='cloud'&&err&&err.status===401){
           cloudRefresh().catch(function(){toast('Cloud session expired. Reconnect in Settings.',true);});
         }else{
