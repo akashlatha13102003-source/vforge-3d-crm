@@ -1998,7 +1998,7 @@ function exportReportsCsv(){
 /* ---------- settings + export ---------- */
 function csvCell(v,text){
   var s=String(v==null?'':v);
-  if(text&&/^[=+\-@\t\r]/.test(s))s="'"+s;
+  if(text&&/^\s*[=+\-@]/.test(s))s="'"+s;
   return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 }
 function salesCsv(){
