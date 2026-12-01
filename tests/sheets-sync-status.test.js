@@ -63,6 +63,11 @@ test('automatic sync exposes queued, syncing, verified, and exhausted-failure st
   assert.match(source, /setSheetsSyncStatus\('failed','Sheets sync failed after retries/);
 });
 
+test('manual sync attempts also publish a visible syncing state', () => {
+  assert.match(source, /setSheetsSyncStatus\('syncing','Syncing reports to Google Sheets…'\);\s*if\(!silent\)toast\('Sending reports/);
+  assert.match(source, /setSheetsSyncStatus\('failed','Google Sheets URL is not configured/);
+});
+
 test('verified receipt, not form submission, controls the success status', () => {
   assert.match(source, /receipt\.ok===true&&receipt\.verified===true/);
   assert.match(source, /setSheetsSyncStatus\('verified','Google Sheets verified '\+localTime\)/);
