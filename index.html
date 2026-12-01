@@ -1985,7 +1985,7 @@ function syncGoogleSheets(silent){
 function reportCsv(rows){
   if(!rows.length)return '';
   var cols=Object.keys(rows[0]);
-  function cell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
+  function cell(v){var s=String(v==null?'':v);if(typeof v==='string'&&/^\s*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
   return cols.map(cell).join(',')+'\n'+rows.map(function(r){return cols.map(function(c){return cell(r[c]);}).join(',');}).join('\n');
 }
 function exportReportsCsv(){
@@ -1998,7 +1998,7 @@ function exportReportsCsv(){
 /* ---------- settings + export ---------- */
 function csvCell(v,text){
   var s=String(v==null?'':v);
-  if(text&&/^[=+\-@\t\r]/.test(s))s="'"+s;
+  if(text&&/^\s*[=+\-@]/.test(s))s="'"+s;
   return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 }
 function salesCsv(){
