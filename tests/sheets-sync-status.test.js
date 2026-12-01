@@ -21,7 +21,7 @@ const element = {
 const context = {
   sheetsSyncStatus: { state: 'idle', message: 'not started' },
   document: { getElementById(id) { return id === 'sheets-sync-status' ? element : null; } },
-  state: { settings: { lastSheetsSync: '2026-12-01T10:00:00.000Z' } },
+  state: { settings: { lastSheetsSync: '2026-12-01T10:00:00.000Z', lastSheetsVerified: '' } },
   Date, Number
 };
 vm.createContext(context);
@@ -39,17 +39,26 @@ test('status helper updates visible text, state, and accessible label', () => {
   assert.equal(element.attributes['aria-label'], 'Google Sheets sync: Syncing reports to Google Sheets…');
 });
 
-test('initial status shows the last recorded attempt as historical verification time', () => {
+test('initial status distinguishes a recorded attempt from a verified receipt', () => {
   context.initialSheetsSyncStatus();
   assert.equal(context.sheetsSyncStatus.state, 'idle');
-  assert.match(context.sheetsSyncStatus.message, /^Last sync attempt /);
+  assert.match(context.sheetsSyncStatus.message, /^Last attempt /);
+  assert.match(context.sheetsSyncStatus.message, /no saved verification receipt/);
 });
 
 test('missing timestamp displays an honest not-synced-yet state', () => {
   context.state.settings.lastSheetsSync = '';
+  context.state.settings.lastSheetsVerified = '';
   context.initialSheetsSyncStatus();
   assert.equal(context.sheetsSyncStatus.state, 'idle');
   assert.equal(context.sheetsSyncStatus.message, 'Sheets not synced yet');
+});
+
+test('a verified receipt is shown as the last verified time', () => {
+  context.state.settings.lastSheetsVerified = '2026-12-01T11:00:00.000Z';
+  context.initialSheetsSyncStatus();
+  assert.equal(context.sheetsSyncStatus.state, 'verified');
+  assert.match(context.sheetsSyncStatus.message, /^Last verified /);
 });
 
 test('toolbar exposes a live accessible sync-status element', () => {
@@ -70,6 +79,7 @@ test('manual sync attempts also publish a visible syncing state', () => {
 
 test('verified receipt, not form submission, controls the success status', () => {
   assert.match(source, /receipt\.ok===true&&receipt\.verified===true/);
-  assert.match(source, /setSheetsSyncStatus\('verified','Google Sheets verified '\+localTime\)/);
+  assert.match(source, /setSheetsSyncStatus\('verified','Google Sheets verified '\+localTime\+/);
+  assert.match(source, /recordSheetsSyncVerified\(receipt\.syncedAt\)/);
   assert.match(source, /setSheetsSyncStatus\('failed','Sheets sync failed: '\+String\(error\)\)/);
 });

@@ -542,10 +542,13 @@ function setSheetsSyncStatus(status,message){
   }
 }
 function initialSheetsSyncStatus(){
-  var last=state.settings&&state.settings.lastSheetsSync;
-  if(last&&Number.isFinite(Date.parse(last))){
-    var when=new Date(last).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
-    setSheetsSyncStatus('idle','Last sync attempt '+when);
+  var settings=state.settings||{},verified=settings.lastSheetsVerified,attempt=settings.lastSheetsSync;
+  if(verified&&Number.isFinite(Date.parse(verified))){
+    var verifiedWhen=new Date(verified).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+    setSheetsSyncStatus('verified','Last verified '+verifiedWhen);
+  }else if(attempt&&Number.isFinite(Date.parse(attempt))){
+    var attemptWhen=new Date(attempt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+    setSheetsSyncStatus('idle','Last attempt '+attemptWhen+' · no saved verification receipt');
   }else setSheetsSyncStatus('idle','Sheets not synced yet');
 }
 var autoSheetsTimer=null,autoSheetsBusy=false,autoSheetsQueued=false;
@@ -1003,9 +1006,9 @@ function vAnalytics(){
   var profit=sum(costed,saleProfit),average=paid.length?sum(paid,saleTaxable)/paid.length:0;
   var cards='<div class="analytics-grid">'
     +'<div class="analytics-card"><span class="analytics-label">Invoiced sales (before GST)</span><strong class="analytics-value">'+money(invoiced)+'</strong><span class="analytics-note">'+list.length+' orders</span></div>'
-    +'<div class="analytics-card"><span class="analytics-label">Collected payments</span><strong class="analytics-value">'+money(collected)+'</strong><span class="analytics-note">'+paid.length+' paid orders · invoice total incl. GST</span></div>'
-    +'<div class="analytics-card"><span class="analytics-label">Outstanding payments</span><strong class="analytics-value">'+money(outstanding)+'</strong><span class="analytics-note">'+pending.length+' pending orders</span></div>'
-    +'<div class="analytics-card"><span class="analytics-label">Known profit before GST remittance</span><strong class="analytics-value">'+(costed.length?signed(profit):'—')+'</strong><span class="analytics-note">'+costed.length+' costed orders · '+unknown+' incomplete</span></div></div>';
+    +'<div class="analytics-card"><span class="analytics-label">Collected payments</span><strong class="analytics-value">'+money(collected)+'</strong><span class="analytics-note">'+paid.length+' non-pending orders · invoice total incl. GST</span></div>'
+    +'<div class="analytics-card"><span class="analytics-label">Outstanding payments</span><strong class="analytics-value">'+money(outstanding)+'</strong><span class="analytics-note">'+pending.length+' pending orders · partial balances are not separately tracked</span></div>'
+    +'<div class="analytics-card"><span class="analytics-label">Known profit before GST remittance</span><strong class="analytics-value">'+(costed.length?signed(profit):'—')+'</strong><span class="analytics-note">'+costed.length+' fully costed orders · '+unknown+' excluded for incomplete costs</span></div></div>';
   var months=[],now=new Date();
   for(var i=5;i>=0;i--){var d=new Date(now.getFullYear(),now.getMonth()-i,1),key=d.getFullYear()+'-'+pad(d.getMonth()+1);months.push({key:key,name:d.toLocaleDateString('en-IN',{month:'short',year:'2-digit'}),value:0});}
   var monthMap=new Map(months.map(function(m){return [m.key,m];}));
@@ -1015,24 +1018,42 @@ function vAnalytics(){
     var max=Math.max.apply(null,items.map(function(x){return x.value;}).concat([0.000001]));
     return '<div class="analytics-bars">'+items.map(function(x){var w=Math.max(0,Math.min(100,x.value/max*100));return '<div class="analytics-bar-row"><span title="'+esc(x.name)+'">'+esc(x.name)+'</span><div class="analytics-track"><div class="analytics-fill" style="width:'+w.toFixed(1)+'%"></div></div><strong>'+format(x.value)+'</strong></div>';}).join('')+'</div>';
   }
-  var products=new Map(),branches=new Map();
+  var products=new Map(),branches=new Map(),printerHours=new Map();
   list.forEach(function(s){
     var branch=String(s.branch||'Unassigned').trim()||'Unassigned',b=branches.get(branch)||{name:branch,orders:0,revenue:0,pending:0};b.orders++;b.revenue+=saleTaxable(s);if(s.status==='pending')b.pending+=saleRev(s);branches.set(branch,b);
-    saleLines(s).forEach(function(l){var key=l.productId||l.productName||'unspecified',p=products.get(key)||{name:l.productName||prodName(s)||'Unspecified',value:0};p.value+=Math.max(0,num(l.qty));products.set(key,p);});
+    saleLines(s).forEach(function(l){
+      var key=l.productId||l.productName||'unspecified',qty=Math.max(0,num(l.qty));
+      var p=products.get(key)||{name:l.productName||prodName(s)||'Unspecified',value:0,revenue:0};
+      p.value+=qty;
+      var taxable=l.taxableUnit!=null?num(l.taxableUnit):(l.priceMode==='inclusive'?num(l.unitPrice)/(1+num(l.gstRate)/100):num(l.unitPrice));
+      p.revenue+=taxable*qty;products.set(key,p);
+      var hours=Math.max(0,num(l.hours));
+      if(hours>0){var printer=state.printers.find(function(x){return x.id===(l.printerId||s.printerId);});var printerName=(printer&&printer.name)||l.printerName||'Unassigned printer';printerHours.set(printerName,(printerHours.get(printerName)||0)+hours);}
+    });
   });
   var top=Array.from(products.values()).sort(function(a,b){return b.value-a.value;}).slice(0,5);
+  var topRevenue=Array.from(products.values()).filter(function(p){return p.revenue>0;}).sort(function(a,b){return b.revenue-a.revenue;}).slice(0,5);
   var branchRows=Array.from(branches.values()).sort(function(a,b){return b.revenue-a.revenue;});
   var waste=state.wastage.filter(function(w){return state.period==='all'||(w.date||'')>=ymd(new Date(Date.now()-30*86400000));});
-  var reasons=new Map();waste.forEach(function(w){var k=String(w.reason||'Unspecified');reasons.set(k,(reasons.get(k)||0)+Math.max(0,num(w.grams)));});
+  var reasons=new Map(),wasteCost=0,wasteCostKnown=0;
+  var stockStats=getStats();
+  waste.forEach(function(w){
+    var k=String(w.reason||'Unspecified');reasons.set(k,(reasons.get(k)||0)+Math.max(0,num(w.grams)));
+    var stock=stockStats.get(w.filamentKey),grams=Math.max(0,num(w.grams));
+    if(stock&&num(stock.cpg)>0){wasteCost+=grams*num(stock.cpg);wasteCostKnown+=grams;}
+  });
   var wasteRows=Array.from(reasons.entries()).map(function(e){return {name:e[0],value:e[1]};}).sort(function(a,b){return b.value-a.value;}).slice(0,5);
+  var printerRows=Array.from(printerHours.entries()).map(function(e){return {name:e[0],value:e[1]};}).sort(function(a,b){return b.value-a.value;}).slice(0,5);
   var coverage=list.length?Math.round(costed.length/list.length*100):0;
   return cards
-    +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Monthly taxable sales</h2><span class="small muted">Last 6 months</span></div>'+bars(months,function(v){return money(v);})+'</section>'
-    +'<section class="sec"><div class="sec-head"><h2>Order economics</h2></div><div class="analytics-card"><span class="analytics-label">Average paid order value (before GST)</span><strong class="analytics-value">'+(paid.length?money(average):'—')+'</strong></div><div class="analytics-card" style="margin-top:10px"><span class="analytics-label">Cost coverage</span><strong class="analytics-value">'+(list.length?coverage+'%':'—')+'</strong><span class="analytics-note">'+costed.length+' of '+list.length+' orders have complete cost data</span></div></section></div>'
+    +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Monthly taxable sales</h2><span class="small muted">Last 6 calendar months · all sales</span></div>'+bars(months,function(v){return money(v);})+'<p class="analytics-foot">This trend is independent of the Last 30 days / All time filter. Months without recorded sales show ₹0.</p></section>'
+    +'<section class="sec"><div class="sec-head"><h2>Order economics</h2></div><div class="analytics-card"><span class="analytics-label">Average paid order value (before GST)</span><strong class="analytics-value">'+(paid.length?money(average):'—')+'</strong></div><div class="analytics-card" style="margin-top:10px"><span class="analytics-label">Cost coverage</span><strong class="analytics-value">'+(list.length?coverage+'%':'—')+'</strong><span class="analytics-note">'+costed.length+' of '+list.length+' orders have complete cost data'+(unknown?' · '+unknown+' orders excluded from known profit':'')+'</span></div></section></div>'
     +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Top products by units ordered</h2></div>'+bars(top,function(v){return v.toLocaleString('en-IN')+' pcs';})+'</section>'
-    +'<section class="sec"><div class="sec-head"><h2>Wastage by reason</h2><span class="small muted">'+fmtG(waste.reduce(function(t,w){return t+Math.max(0,num(w.grams));},0))+' recorded</span></div>'+bars(wasteRows,function(v){return fmtG(v);})+'</section></div>'
+    +'<section class="sec"><div class="sec-head"><h2>Top products by taxable revenue</h2></div>'+bars(topRevenue,function(v){return money(v);})+'</section></div>'
+    +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Wastage by reason</h2><span class="small muted">'+fmtG(waste.reduce(function(t,w){return t+Math.max(0,num(w.grams));},0))+' recorded</span></div>'+bars(wasteRows,function(v){return fmtG(v);})+'<p class="analytics-foot">Estimated filament cost: '+(wasteCostKnown?'~'+money(wasteCost)+' · '+fmtG(wasteCostKnown)+' with known purchase cost':'Not available from recorded purchase costs')+'. Estimate uses current weighted filament cost per gram.</p></section>'
+    +'<section class="sec"><div class="sec-head"><h2>Logged print hours by printer</h2></div>'+bars(printerRows,function(v){return fmtHours(v);})+'<p class="analytics-foot">Based on print hours saved on sale line items. This is production time recorded, not machine utilisation; available machine hours are not configured.</p></section></div>'
     +'<section class="sec"><div class="sec-head"><h2>Branch performance</h2></div>'+(branchRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>Branch</th><th class="num">Orders</th><th class="num">Taxable sales</th><th class="num">Pending</th></tr></thead><tbody>'+branchRows.map(function(b){return '<tr><td>'+esc(b.name)+'</td><td class="num">'+b.orders+'</td><td class="num">'+money(b.revenue)+'</td><td class="num">'+money(b.pending)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="muted">No branch sales in this period.</p>')+'</section>'
-    +'<p class="analytics-foot">Financial figures use the CRM’s existing GST and saved-cost calculations. Known profit includes only orders with complete recorded costs. Product and wastage breakdowns use the selected period.</p>';
+    +'<p class="analytics-foot">Financial figures use the CRM’s existing GST and saved-cost calculations. Collected payments currently means non-pending invoice totals because partial payment amounts are not separately represented in the sales summary. Product, branch and wastage breakdowns use the selected period.</p>';
 }
 
 function vOverview(){
@@ -1930,6 +1951,17 @@ function recordSheetsSyncAttempt(attemptedAt){
     return false;
   });
 }
+function recordSheetsSyncVerified(verifiedAt){
+  if(!backend)return Promise.resolve(false);
+  var next=Object.assign({},state.settings,{lastSheetsVerified:new Date(verifiedAt||Date.now()).toISOString()});
+  return Promise.resolve().then(function(){return backend.save('settings','main',next);}).then(function(){
+    state.settings=next;
+    return true;
+  }).catch(function(error){
+    if(window.console&&console.warn)console.warn('Could not save Google Sheets verification timestamp:',error);
+    return false;
+  });
+}
 function syncGoogleSheets(silent){
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url){
@@ -1968,13 +2000,15 @@ function syncGoogleSheets(silent){
           reject(new Error(error));
           return;
         }
-        var localTime=new Date(receipt.syncedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
-        setSheetsSyncStatus('verified','Google Sheets verified '+localTime);
-        if(!silent)toast('✓ Google Sheets verified at '+localTime+
-          ' · Products '+receipt.productRows+
-          ' · Sales '+receipt.salesRows+
-          ' · Transfers '+receipt.branchTransferRows,false);
-        resolve(receipt);
+        recordSheetsSyncVerified(receipt.syncedAt).then(function(saved){
+          var localTime=new Date(receipt.syncedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+          setSheetsSyncStatus('verified','Google Sheets verified '+localTime+(saved?'':' · verification not saved locally'));
+          if(!silent)toast('✓ Google Sheets verified at '+localTime+
+            ' · Products '+receipt.productRows+
+            ' · Sales '+receipt.salesRows+
+            ' · Transfers '+receipt.branchTransferRows,false);
+          resolve(receipt);
+        });
       });
     }
     function pollReceipt(){
