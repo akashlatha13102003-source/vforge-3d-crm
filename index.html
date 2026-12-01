@@ -529,7 +529,7 @@ function errMsg(e){
   if(e&&e.status===403)return 'Cloud access denied. Check the Supabase RLS policies.';
   return (e&&e.message)||'Could not save. Try again.';
 }
-var sheetsSyncStatus={state:'idle',message:'Sheets sync status unavailable'};
+var sheetsSyncStatus={state:'idle',message:''};
 function setSheetsSyncStatus(status,message){
   sheetsSyncStatus.state=status||'idle';
   sheetsSyncStatus.message=message||'';
@@ -544,7 +544,7 @@ function initialSheetsSyncStatus(){
   var last=state.settings&&state.settings.lastSheetsSync;
   if(last&&Number.isFinite(Date.parse(last))){
     var when=new Date(last).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
-    setSheetsSyncStatus('verified','Last verified '+when);
+    setSheetsSyncStatus('idle','Last sync attempt '+when);
   }else setSheetsSyncStatus('idle','Sheets not synced yet');
 }
 var autoSheetsTimer=null,autoSheetsBusy=false,autoSheetsQueued=false;
