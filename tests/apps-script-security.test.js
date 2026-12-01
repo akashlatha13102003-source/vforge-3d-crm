@@ -60,6 +60,10 @@ assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss)') < doPostSource.index
   'all report tabs must be snapshotted before the first report write');
 assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup\)/,
   'a failed report write or verification must trigger rollback');
+assert.ok(
+  doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')") < doPostSource.indexOf('storeReceipt_(data.requestId, receipt)'),
+  'the success receipt must not become visible until all report and Sync Log protections complete'
+);
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
 assert.match(source, /function snapshotReportSheets_\(ss\)/,
