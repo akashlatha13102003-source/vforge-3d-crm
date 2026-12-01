@@ -55,9 +55,9 @@ async function runTest(name, fn) {
     const callbackStart = source.indexOf('window[callbackName]=function(receipt)');
     const callbackEnd = source.indexOf('timeoutTimer=setTimeout', callbackStart);
     const callback = source.slice(callbackStart, callbackEnd);
-    assert.match(callback, /receipt\\.requestId!==requestId/,
+    assert.match(callback, /receipt\.requestId!==requestId/,
       'receipt must include the exact request ID for this sync');
-    assert.match(callback, /Number\\.isFinite\\(Date\\.parse\\(receipt\\.syncedAt\\)\\)/,
+    assert.match(callback, /Number\.isFinite\\(Date\.parse\\(receipt\.syncedAt\\)\\)/,
       'successful receipt must include a valid verification timestamp');
   });
 
