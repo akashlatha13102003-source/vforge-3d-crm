@@ -39,8 +39,8 @@ assert.throws(() => context.requireSyncToken_('anything'), /not configured secur
 const doPostStart = source.indexOf('function doPost(e)');
 const doPostEnd = source.indexOf('\nfunction snapshotReportSheets_', doPostStart);
 const doPostSource = source.slice(doPostStart, doPostEnd);
-assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') > doPostSource.indexOf('validatePayload_(data)'),
-  'POST currently validates payload structure before checking the shared token');
+assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('validatePayload_(data)'),
+  'POST must authenticate before row-by-row payload validation');
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('SpreadsheetApp.openById'),
   'unauthorized requests must be rejected before opening the spreadsheet');
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,

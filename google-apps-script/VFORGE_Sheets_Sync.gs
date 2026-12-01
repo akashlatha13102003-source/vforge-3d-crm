@@ -80,9 +80,14 @@ function doPost(e) {
     // URLSearchParams posts payload as a form parameter. Also accept raw JSON.
     if (typeof raw !== 'string') throw new Error('Payload must be a JSON string');
     data = JSON.parse(raw);
-    validatePayload_(data);
+    // Check only the minimum object shape needed to read the credential before
+    // doing row-by-row validation on an unauthenticated request.
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Payload must be a JSON object');
+    }
     requireSyncToken_(data.authToken);
     authChecked = true;
+    validatePayload_(data);
 
     ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
     if (ss.getId() !== VFORGE_SPREADSHEET_ID) {
