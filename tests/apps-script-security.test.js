@@ -61,8 +61,18 @@ assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss)') < doPostSource.index
 assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup\)/,
   'a failed report write or verification must trigger rollback');
 assert.ok(
+  doPostSource.indexOf('protectReportSheet_(ss, report.name)') < doPostSource.indexOf('writeSyncLog_(ss, data, receipt, \'\')'),
+  'report tabs must be protected before a successful Sync Log row is recorded'
+);
+assert.ok(
   doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')") < doPostSource.indexOf('storeReceipt_(data.requestId, receipt)'),
-  'the success receipt must not become visible until all report and Sync Log protections complete'
+  'the success receipt must not become visible until Sync Log maintenance has been attempted'
+);
+const logTryStart = doPostSource.indexOf('try {', doPostSource.indexOf('var logResult'));
+const logTryEnd = doPostSource.indexOf('} catch (logErr)', logTryStart);
+assert.ok(logTryStart >= 0 && logTryEnd > logTryStart &&
+  doPostSource.slice(logTryStart, logTryEnd).includes("protectReportSheet_(ss, 'Sync Log')"),
+  'Sync Log protection failures must be handled as log warnings, not report rollback failures'
 );
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
