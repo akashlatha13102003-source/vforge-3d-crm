@@ -151,27 +151,40 @@ function doPost(e) {
       consumablesRows: counts.consumables
     };
 
-    // Successful syncs with identical report data are logged at most once
-    // within the cooldown window. Reports and receipts are still updated
-    // and verified on every request.
+    // Protect the verified report tabs before recording a successful Sync Log
+    // entry. A report-protection failure must roll back the reports without
+    // leaving behind a misleading "Verified" log row.
+    VFORGE_REPORTS.forEach(function(report) {
+      protectReportSheet_(ss, report.name);
+    });
+    SpreadsheetApp.flush();
+
+    // Sync Log maintenance is ancillary to the verified report write. If its
+    // append, archive, or protection fails, preserve the verified reports and
+    // surface a warning rather than rolling back good report data.
     var logResult = { recorded: false, reason: '' };
     try {
       logResult = writeSyncLog_(ss, data, receipt, '');
       archiveOldSyncLogs_(ss);
     } catch (logErr) {
       receipt.syncLogWarning = String(logErr && logErr.stack ? logErr.stack : logErr);
-      Logger.log('Sync succeeded, but Sync Log maintenance needs attention: ' +
+      Logger.log('Reports verified, but Sync Log writing or archiving needs attention: ' +
         receipt.syncLogWarning);
+    }
+    // writeSyncLog_ removes the CRM protection before editing. Always make a
+    // separate protection attempt, even if append/archive work failed midway.
+    try {
+      protectReportSheet_(ss, 'Sync Log');
+      SpreadsheetApp.flush();
+    } catch (protectErr) {
+      var protectionWarning = String(protectErr && protectErr.stack ? protectErr.stack : protectErr);
+      receipt.syncLogWarning = (receipt.syncLogWarning ? receipt.syncLogWarning + '\\n' : '') +
+        'Sync Log protection failed: ' + protectionWarning;
+      Logger.log('Reports verified, but Sync Log protection needs attention: ' +
+        protectionWarning);
     }
     receipt.syncLogRecorded = !!logResult.recorded;
     receipt.syncLogReason = logResult.reason || '';
-    SpreadsheetApp.flush();
-
-    VFORGE_REPORTS.forEach(function(report) {
-      protectReportSheet_(ss, report.name);
-    });
-    protectReportSheet_(ss, 'Sync Log');
-    SpreadsheetApp.flush();
 
     // Publish the success receipt only after every final verification and
     // protection step has completed. Receipt polling runs in a separate GET
