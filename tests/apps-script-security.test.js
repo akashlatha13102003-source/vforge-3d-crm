@@ -56,9 +56,9 @@ assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSour
   'unauthorized requests must be rejected before opening the spreadsheet');
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
   'unauthenticated requests must return without entering the failure-log spreadsheet path');
-assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss)') < doPostSource.indexOf('writeReport_(ss'),
+assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)') < doPostSource.indexOf('writeReport_(ss'),
   'all report tabs must be snapshotted before the first report write');
-assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup\)/,
+assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup, changedReports\)/,
   'a failed report write or verification must trigger rollback');
 assert.ok(
   doPostSource.indexOf('protectReportSheet_(ss, report.name)') < doPostSource.indexOf('writeSyncLog_(ss, data, receipt, \'\')'),
@@ -75,9 +75,9 @@ assert.ok(logWriteCatch >= 0 && syncLogProtect > logWriteCatch && protectCatch >
   'Sync Log protection must be attempted separately even when writing or archiving fails');
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
-assert.match(source, /function snapshotReportSheets_\(ss\)/,
+assert.match(source, /function snapshotReportSheets_\(ss, reports\)/,
   'report snapshot helper must exist');
-assert.match(source, /function restoreReportSheets_\(ss, backup\)/,
+assert.match(source, /function restoreReportSheets_\(ss, backup, reports\)/,
   'report rollback helper must exist');
 
 // Exercise the snapshot/restore helpers against a small in-memory Sheets mock.
@@ -161,3 +161,14 @@ assert.equal(spreadsheet.getSheetByName('Sales Report'), null, 'rollback must re
 process.stdout.write('PASS Apps Script endpoint requires configured token before spreadsheet access\n');
 process.stdout.write('PASS formula-like strings are neutralized while numeric values remain numeric\n');
 process.stdout.write('PASS report rollback restores original values, formulas and frozen headers, and removes newly created tabs\n');
+
+assert.match(source, /function getChangedReports_\(data\)/,
+  'incremental report change detection must exist');
+assert.match(source, /function rememberReportSignatures_\(data, reports\)/,
+  'successful report signatures must be persisted');
+assert.ok(doPostSource.indexOf('getChangedReports_(data)') < doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)'),
+  'changed reports must be identified before taking backups');
+assert.match(doPostSource, /changedReports\.forEach\(function\(report\)\s*\{\s*writeReport_/,
+  'only changed report tabs may be rewritten');
+assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup, changedReports\)/,
+  'rollback must be limited to the report tabs touched by this request');
