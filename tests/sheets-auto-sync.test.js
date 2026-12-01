@@ -23,6 +23,7 @@ let renders = 0;
 const context = {
   COLS: ['marketing', 'sales', 'settings'],
   DEFAULT_RATE: 8,
+  SHEETS_SYNC_COLLECTIONS: ['filaments', 'printers', 'products', 'customers', 'sales', 'wastage', 'transfers', 'supplies', 'marketing'],
   collectionSignatures: {},
   state: {
     marketing: [], sales: [],
