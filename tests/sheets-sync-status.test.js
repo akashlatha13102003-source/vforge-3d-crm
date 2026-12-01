@@ -41,8 +41,8 @@ test('status helper updates visible text, state, and accessible label', () => {
 
 test('initial status shows the last recorded attempt as historical verification time', () => {
   context.initialSheetsSyncStatus();
-  assert.equal(context.sheetsSyncStatus.state, 'verified');
-  assert.match(context.sheetsSyncStatus.message, /^Last verified /);
+  assert.equal(context.sheetsSyncStatus.state, 'idle');
+  assert.match(context.sheetsSyncStatus.message, /^Last sync attempt /);
 });
 
 test('missing timestamp displays an honest not-synced-yet state', () => {
