@@ -51,6 +51,16 @@ async function runTest(name, fn) {
     assert.equal(context.state.settings.lastSheetsSync, '');
   });
 
+  await runTest('sync receipt validation fails closed on missing request IDs and invalid success timestamps', async () => {
+    const callbackStart = source.indexOf('window[callbackName]=function(receipt)');
+    const callbackEnd = source.indexOf('timeoutTimer=setTimeout', callbackStart);
+    const callback = source.slice(callbackStart, callbackEnd);
+    assert.match(callback, /receipt\\.requestId!==requestId/,
+      'receipt must include the exact request ID for this sync');
+    assert.match(callback, /Number\\.isFinite\\(Date\\.parse\\(receipt\\.syncedAt\\)\\)/,
+      'successful receipt must include a valid verification timestamp');
+  });
+
   await runTest('both successful and failed sync completion paths record the attempt', async () => {
     const start = source.indexOf('function syncGoogleSheets(silent)');
     const finish = source.indexOf('function finish(error,receipt)', start);
