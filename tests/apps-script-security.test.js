@@ -58,7 +58,7 @@ assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
   'unauthenticated requests must return without entering the failure-log spreadsheet path');
 assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)') < doPostSource.indexOf('writeReport_(ss'),
   'all report tabs must be snapshotted before the first report write');
-assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup\)/,
+assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup, changedReports\)/,
   'a failed report write or verification must trigger rollback');
 assert.ok(
   doPostSource.indexOf('protectReportSheet_(ss, report.name)') < doPostSource.indexOf('writeSyncLog_(ss, data, receipt, \'\')'),
