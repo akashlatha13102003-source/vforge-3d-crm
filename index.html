@@ -1986,7 +1986,7 @@ function reportCsv(rows){
   if(!rows.length)return '';
   var cols=Object.keys(rows[0]);
   function cell(v){return '"'+String(v==null?'':v).replace(/"/g,'""')+'"';}
-  return cols.map(cell).join(',')+'\n'+rows.map(function(r){return cols.map(function(c){return cell(r[c]);}).join(',');}).join('\\n');
+  return cols.map(cell).join(',')+'\n'+rows.map(function(r){return cols.map(function(c){return cell(r[c]);}).join(',');}).join('\n');
 }
 function exportReportsCsv(){
   var f=reportCsv(reportFilaments()),p=reportCsv(reportProducts()),s=reportCsv(reportSales());
