@@ -68,12 +68,11 @@ assert.ok(
   doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')") < doPostSource.indexOf('storeReceipt_(data.requestId, receipt)'),
   'the success receipt must not become visible until Sync Log maintenance has been attempted'
 );
-const logTryStart = doPostSource.indexOf('try {', doPostSource.indexOf('var logResult'));
-const logTryEnd = doPostSource.indexOf('} catch (logErr)', logTryStart);
-assert.ok(logTryStart >= 0 && logTryEnd > logTryStart &&
-  doPostSource.slice(logTryStart, logTryEnd).includes("protectReportSheet_(ss, 'Sync Log')"),
-  'Sync Log protection failures must be handled as log warnings, not report rollback failures'
-);
+const logWriteCatch = doPostSource.indexOf('} catch (logErr)', doPostSource.indexOf('var logResult'));
+const syncLogProtect = doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')", logWriteCatch);
+const protectCatch = doPostSource.indexOf('} catch (protectErr)', syncLogProtect);
+assert.ok(logWriteCatch >= 0 && syncLogProtect > logWriteCatch && protectCatch > syncLogProtect,
+  'Sync Log protection must be attempted separately even when writing or archiving fails');
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
 assert.match(source, /function snapshotReportSheets_\(ss\)/,
