@@ -1892,9 +1892,11 @@ function recordSheetsSyncAttempt(attemptedAt){
 function syncGoogleSheets(silent){
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url){
+    setSheetsSyncStatus('failed','Google Sheets URL is not configured. Add it in Settings.');
     if(!silent)toast('Add your Google Sheets Web App URL in Settings first.',true);
     return Promise.reject(new Error('Google Sheets URL is not configured'));
   }
+  setSheetsSyncStatus('syncing','Syncing reports to Google Sheets…');
   if(!silent)toast('Sending reports and waiting for Google Sheets verification…');
 
   // Every request gets a unique ID. Apps Script stores its final receipt and
