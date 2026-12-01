@@ -20,9 +20,9 @@ jobs:
         with:
           node-version: 22
       - name: Run CRM business-logic regression checks
+        run: node tests/crm-regression.test.js
       - name: Run analytics view and financial safeguards checks
         run: node tests/analytics-view.test.js
-        run: node tests/crm-regression.test.js
       - name: Run CSV export formatting checks
         run: node tests/csv-export.test.js
       - name: Run Marketing multi-record save rollback checks
