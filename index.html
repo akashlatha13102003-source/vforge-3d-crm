@@ -1930,11 +1930,15 @@ function syncGoogleSheets(silent){
         pollTimer=setTimeout(pollReceipt,2000);
         return;
       }
-      if(receipt.requestId&&receipt.requestId!==requestId){
-        finish('Received a receipt for a different sync request.');
+      if(receipt.requestId!==requestId){
+        finish('Received an invalid or mismatched Google Sheets receipt.');
         return;
       }
       if(receipt.ok===true&&receipt.verified===true){
+        if(!receipt.syncedAt||!Number.isFinite(Date.parse(receipt.syncedAt))){
+          finish('Google Sheets returned an invalid verification timestamp.');
+          return;
+        }
         finish(null,receipt);
       }else{
         finish(receipt.error||'Google Apps Script did not verify the report write.');
