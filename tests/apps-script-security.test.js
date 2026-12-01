@@ -37,10 +37,10 @@ configuredToken = '';
 assert.throws(() => context.requireSyncToken_('anything'), /not configured securely/);
 
 const doPostStart = source.indexOf('function doPost(e)');
-const doPostEnd = source.indexOf('\nfunction storeReceipt_', doPostStart);
+const doPostEnd = source.indexOf('\nfunction snapshotReportSheets_', doPostStart);
 const doPostSource = source.slice(doPostStart, doPostEnd);
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') > doPostSource.indexOf('validatePayload_(data)'),
-  'POST must validate the payload before requiring the shared token and before spreadsheet writes');
+  'POST currently validates payload structure before checking the shared token');
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('SpreadsheetApp.openById'),
   'unauthorized requests must be rejected before opening the spreadsheet');
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
@@ -54,5 +54,83 @@ assert.match(source, /function snapshotReportSheets_\(ss\)/,
 assert.match(source, /function restoreReportSheets_\(ss, backup\)/,
   'report rollback helper must exist');
 
+// Exercise the snapshot/restore helpers against a small in-memory Sheets mock.
+// These assertions verify actual restored values, formulas, frozen rows and
+// removal of tabs that did not exist before the attempted sync.
+function makeSheet(name, values, formulas, frozenRows) {
+  const sheet = { name, values: values.map(row => row.slice()), formulas: formulas.map(row => row.slice()), frozenRows: frozenRows || 0 };
+  sheet.getDataRange = () => makeRange(sheet, 1, 1,
+    Math.max(1, sheet.values.length), Math.max(1, ...sheet.values.map(row => row.length)));
+  sheet.getLastRow = () => sheet.values.reduce((last, row, i) => row.some(v => v !== '' && v != null) ? i + 1 : last, 0);
+  sheet.getLastColumn = () => Math.max(0, ...sheet.values.map(row => row.reduce((last, v, i) => v !== '' && v != null ? i + 1 : last, 0)));
+  sheet.getFrozenRows = () => sheet.frozenRows;
+  sheet.setFrozenRows = n => { sheet.frozenRows = n; };
+  sheet.getProtections = () => [];
+  return sheet;
+}
+function makeRange(sheet, row, col, rows, cols) {
+  return {
+    getNumRows: () => rows,
+    getNumColumns: () => cols,
+    getValues: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => (sheet.values[row - 1 + r] || [])[col - 1 + c] ?? '')),
+    getFormulas: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => (sheet.formulas[row - 1 + r] || [])[col - 1 + c] ?? '')),
+    setValues: matrix => matrix.forEach((line, r) => {
+      const targetRow = row - 1 + r;
+      while (sheet.values.length <= targetRow) sheet.values.push([]);
+      while (sheet.formulas.length <= targetRow) sheet.formulas.push([]);
+      line.forEach((value, c) => { sheet.values[targetRow][col - 1 + c] = value; });
+    }),
+    clearContent: () => {
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const rr = row - 1 + r, cc = col - 1 + c;
+        if (sheet.values[rr]) sheet.values[rr][cc] = '';
+        if (sheet.formulas[rr]) sheet.formulas[rr][cc] = '';
+      }
+    },
+    setFormula: formula => {
+      const rr = row - 1, cc = col - 1;
+      while (sheet.formulas.length <= rr) sheet.formulas.push([]);
+      while (sheet.values.length <= rr) sheet.values.push([]);
+      sheet.formulas[rr][cc] = formula;
+    }
+  };
+}
+const sheetNames = ['Filament Report', 'Product Report', 'Sales Report', 'Customer Report', 'Wastage Report', 'Branch Transfers', 'Consumables Report'];
+const sheets = {};
+sheets['Filament Report'] = makeSheet('Filament Report',
+  [['Filament', 'Used'], ['PLA', 42], ['ABS', 18]],
+  [['', ''], ['', ''], ['', '']], 1);
+sheets['Product Report'] = makeSheet('Product Report',
+  [['Product', 'Formula'], ['Lamp', 84]],
+  [['', ''], ['', '=SUM(40,44)']], 1);
+const spreadsheet = {
+  getSheetByName: name => sheets[name] || null,
+  insertSheet: name => (sheets[name] = makeSheet(name, [['']], [['']], 0)),
+  deleteSheet: sheet => { delete sheets[sheet.name]; }
+};
+const runtime = {
+  VFORGE_REPORTS: sheetNames.map((name, i) => ({name, key: 'k' + i})),
+  removeVforgeProtection_: () => {},
+  protectReportSheet_: () => {}
+};
+vm.createContext(runtime);
+vm.runInContext([extract('snapshotReportSheets_'), extract('restoreReportSheets_')].join('\n'), runtime);
+const before = runtime.snapshotReportSheets_(spreadsheet);
+sheets['Filament Report'].values = [['Overwritten'], ['New data']];
+sheets['Filament Report'].formulas = [[''], ['']];
+sheets['Filament Report'].frozenRows = 0;
+sheets['Product Report'].values = [['Damaged']];
+sheets['Product Report'].formulas = [['']];
+sheets['Product Report'].frozenRows = 0;
+sheets['Sales Report'] = makeSheet('Sales Report', [['New tab']], [['']], 0);
+runtime.restoreReportSheets_(spreadsheet, before);
+assert.deepEqual(sheets['Filament Report'].values, [['Filament', 'Used'], ['PLA', 42], ['ABS', 18]]);
+assert.equal(sheets['Filament Report'].frozenRows, 1);
+assert.deepEqual(sheets['Product Report'].values, [['Product', 'Formula'], ['Lamp', 84]]);
+assert.equal(sheets['Product Report'].formulas[1][1], '=SUM(40,44)');
+assert.equal(sheets['Product Report'].frozenRows, 1);
+assert.equal(spreadsheet.getSheetByName('Sales Report'), null, 'rollback must remove a report tab created during the failed write');
+
 process.stdout.write('PASS Apps Script endpoint requires configured token before spreadsheet access\n');
 process.stdout.write('PASS formula-like strings are neutralized while numeric values remain numeric\n');
+process.stdout.write('PASS report rollback restores original values, formulas and frozen headers, and removes newly created tabs\n');
