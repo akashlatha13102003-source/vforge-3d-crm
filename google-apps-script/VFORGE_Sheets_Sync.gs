@@ -166,13 +166,17 @@ function doPost(e) {
     receipt.syncLogRecorded = !!logResult.recorded;
     receipt.syncLogReason = logResult.reason || '';
     SpreadsheetApp.flush();
-    storeReceipt_(data.requestId, receipt);
 
     VFORGE_REPORTS.forEach(function(report) {
       protectReportSheet_(ss, report.name);
     });
     protectReportSheet_(ss, 'Sync Log');
     SpreadsheetApp.flush();
+
+    // Publish the success receipt only after every final verification and
+    // protection step has completed. Receipt polling runs in a separate GET
+    // request and must never observe a provisional success during this POST.
+    storeReceipt_(data.requestId, receipt);
 
     Logger.log('VFORGE sync verified: ' + JSON.stringify(receipt));
     return json_(receipt);
