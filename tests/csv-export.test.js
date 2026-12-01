@@ -22,6 +22,8 @@ const report = reportContext.reportCsv([
 ]);
 assert.equal(report, '"Name","Count"\n"PLA","2"\n"ABS","3"');
 assert.equal(report.includes('\\n'), false, 'report CSV must not contain literal backslash-n separators');
+const unsafeReport = reportContext.reportCsv([{ Name: '  =1+1', Count: -2 }]);
+assert.equal(unsafeReport, '"Name","Count"\\n"'  + "'  =1+1" + '","-2', 'report CSV must neutralize formula-like strings but preserve numeric negatives');
 
 const salesContext = {
   state: {
