@@ -65,6 +65,7 @@ function doPost(e) {
   var counts = {};
   var authChecked = false;
   var reportBackup = null;
+  var changedReports = [];
 
   try {
     lock.waitLock(30000);
@@ -96,6 +97,7 @@ function doPost(e) {
     requireSyncToken_(data.authToken);
     authChecked = true;
     validatePayload_(data);
+    changedReports = getChangedReports_(data);
 
     ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
     if (ss.getId() !== VFORGE_SPREADSHEET_ID) {
@@ -104,7 +106,7 @@ function doPost(e) {
 
     // Capture every report tab before the first write. Google Sheets has no
     // multi-tab transaction, so a later failure must restore earlier tabs.
-    reportBackup = snapshotReportSheets_(ss);
+    reportBackup = snapshotReportSheets_(ss, changedReports);
 
     VFORGE_REPORTS.forEach(function(report) {
       counts[report.key] = data[report.key].length;
@@ -116,13 +118,13 @@ function doPost(e) {
     }));
 
     // Validate the complete payload before touching any report tab.
-    VFORGE_REPORTS.forEach(function(report) {
+    changedReports.forEach(function(report) {
       writeReport_(ss, report.name, data[report.key]);
     });
     SpreadsheetApp.flush();
 
     // Verify the written data row counts on every report tab.
-    VFORGE_REPORTS.forEach(function(report) {
+    changedReports.forEach(function(report) {
       var sh = ss.getSheetByName(report.name);
       if (!sh) throw new Error('Missing report sheet after write: ' + report.name);
       var expected = data[report.key].length;
@@ -154,10 +156,11 @@ function doPost(e) {
     // Protect the verified report tabs before recording a successful Sync Log
     // entry. A report-protection failure must roll back the reports without
     // leaving behind a misleading "Verified" log row.
-    VFORGE_REPORTS.forEach(function(report) {
+    changedReports.forEach(function(report) {
       protectReportSheet_(ss, report.name);
     });
     SpreadsheetApp.flush();
+    rememberReportSignatures_(data, changedReports);
 
     // Sync Log maintenance is ancillary to the verified report write. If its
     // append, archive, or protection fails, preserve the verified reports and
@@ -205,7 +208,7 @@ function doPost(e) {
     // previous report contents if any report write/verification step failed.
     if (reportBackup && ss) {
       try {
-        restoreReportSheets_(ss, reportBackup);
+        restoreReportSheets_(ss, reportBackup, changedReports);
         SpreadsheetApp.flush();
       } catch (rollbackErr) {
         Logger.log('VFORGE REPORT ROLLBACK FAILED: ' + String(rollbackErr && rollbackErr.stack ? rollbackErr.stack : rollbackErr));
@@ -252,12 +255,42 @@ function doPost(e) {
 
 
 /**
+ * Compare incoming report data with the last successfully written version.
+ * Protected report tabs are maintained through this CRM, so unchanged reports
+ * can safely avoid a full backup, rewrite, formatting pass and reprotection.
+ */
+function reportSignature_(rows) {
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    JSON.stringify(rows || []),
+    Utilities.Charset.UTF_8
+  );
+  return Utilities.base64Encode(digest);
+}
+
+function getChangedReports_(data) {
+  var props = PropertiesService.getScriptProperties();
+  return VFORGE_REPORTS.filter(function(report) {
+    var previous = props.getProperty('VFORGE_REPORT_SIGNATURE_' + report.key) || '';
+    return previous !== reportSignature_(data[report.key]);
+  });
+}
+
+function rememberReportSignatures_(data, reports) {
+  var props = PropertiesService.getScriptProperties();
+  reports.forEach(function(report) {
+    props.setProperty('VFORGE_REPORT_SIGNATURE_' + report.key,
+      reportSignature_(data[report.key]));
+  });
+}
+
+/**
  * Snapshot report tab contents before a multi-tab sync. Missing tabs are
  * recorded so rollback can remove tabs created by the failed attempt.
  */
-function snapshotReportSheets_(ss) {
+function snapshotReportSheets_(ss, reports) {
   var backup = {};
-  VFORGE_REPORTS.forEach(function(report) {
+  (reports || VFORGE_REPORTS).forEach(function(report) {
     var sh = ss.getSheetByName(report.name);
     if (!sh) {
       backup[report.name] = { exists: false };
@@ -281,8 +314,8 @@ function snapshotReportSheets_(ss) {
  * This is a best-effort rollback; a Sheets service failure can also prevent
  * restoration, in which case the Sync Log records the rollback failure.
  */
-function restoreReportSheets_(ss, backup) {
-  VFORGE_REPORTS.forEach(function(report) {
+function restoreReportSheets_(ss, backup, reports) {
+  (reports || VFORGE_REPORTS).forEach(function(report) {
     var prior = backup[report.name];
     if (!prior) return;
     var sh = ss.getSheetByName(report.name);
