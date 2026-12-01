@@ -166,12 +166,22 @@ function doPost(e) {
     try {
       logResult = writeSyncLog_(ss, data, receipt, '');
       archiveOldSyncLogs_(ss);
-      protectReportSheet_(ss, 'Sync Log');
-      SpreadsheetApp.flush();
     } catch (logErr) {
       receipt.syncLogWarning = String(logErr && logErr.stack ? logErr.stack : logErr);
-      Logger.log('Reports verified, but Sync Log maintenance needs attention: ' +
+      Logger.log('Reports verified, but Sync Log writing or archiving needs attention: ' +
         receipt.syncLogWarning);
+    }
+    // writeSyncLog_ removes the CRM protection before editing. Always make a
+    // separate protection attempt, even if append/archive work failed midway.
+    try {
+      protectReportSheet_(ss, 'Sync Log');
+      SpreadsheetApp.flush();
+    } catch (protectErr) {
+      var protectionWarning = String(protectErr && protectErr.stack ? protectErr.stack : protectErr);
+      receipt.syncLogWarning = (receipt.syncLogWarning ? receipt.syncLogWarning + '\\n' : '') +
+        'Sync Log protection failed: ' + protectionWarning;
+      Logger.log('Reports verified, but Sync Log protection needs attention: ' +
+        protectionWarning);
     }
     receipt.syncLogRecorded = !!logResult.recorded;
     receipt.syncLogReason = logResult.reason || '';
