@@ -68,6 +68,7 @@ test('changed remote Marketing snapshot queues a Google Sheets sync', () => {
 });
 
 test('remote report collection changes queue sync while settings changes do not', () => {
+  context.onDocs('sales', [{ id: 's1', total: 90 }], true);
   context.onDocs('sales', [{ id: 's1', total: 100 }], true);
   context.onDocs('settings', [{ id: 'main', currency: 'INR' }], true);
   assert.deepEqual(queued, ['remote:marketing', 'remote:sales']);
