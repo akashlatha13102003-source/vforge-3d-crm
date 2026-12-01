@@ -59,6 +59,7 @@ assert.match(source, /function restoreReportSheets_\(ss, backup\)/,
 // removal of tabs that did not exist before the attempted sync.
 function makeSheet(name, values, formulas, frozenRows) {
   const sheet = { name, values: values.map(row => row.slice()), formulas: formulas.map(row => row.slice()), frozenRows: frozenRows || 0 };
+  sheet.getRange = (row, col, rows, cols) => makeRange(sheet, row, col, rows, cols);
   sheet.getDataRange = () => makeRange(sheet, 1, 1,
     Math.max(1, sheet.values.length), Math.max(1, ...sheet.values.map(row => row.length)));
   sheet.getLastRow = () => sheet.values.reduce((last, row, i) => row.some(v => v !== '' && v != null) ? i + 1 : last, 0);
