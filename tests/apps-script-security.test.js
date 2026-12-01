@@ -19,7 +19,14 @@ const context = {
   }
 };
 vm.createContext(context);
-vm.runInContext(['constantTimeEquals_', 'safeSheetValue_', 'requireSyncToken_'].map(extract).join('\n'), context);
+vm.runInContext(['constantTimeEquals_', 'safeSheetValue_', 'isValidRequestId_', 'requireSyncToken_'].map(extract).join('\n'), context);
+
+assert.equal(context.isValidRequestId_('vforge_mih8abc_12345678'), true);
+assert.equal(context.isValidRequestId_('vforge_mih8abc_a1'), true);
+assert.equal(context.isValidRequestId_(''), false);
+assert.equal(context.isValidRequestId_('missing-prefix_123'), false);
+assert.equal(context.isValidRequestId_('vforge_bad id_123'), false);
+assert.equal(context.isValidRequestId_('vforge_mih8abc_' + 'a'.repeat(65)), false);
 
 assert.equal(context.constantTimeEquals_('secret', 'secret'), true);
 assert.equal(context.constantTimeEquals_('secret', 'secreu'), false);
@@ -39,8 +46,12 @@ assert.throws(() => context.requireSyncToken_('anything'), /not configured secur
 const doPostStart = source.indexOf('function doPost(e)');
 const doPostEnd = source.indexOf('\nfunction snapshotReportSheets_', doPostStart);
 const doPostSource = source.slice(doPostStart, doPostEnd);
+assert.ok(doPostSource.indexOf('isValidRequestId_(data.requestId)') < doPostSource.indexOf('requireSyncToken_(data.authToken)'),
+  'POST must validate bounded request IDs before authentication and persistent access');
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('validatePayload_(data)'),
   'POST must authenticate before row-by-row payload validation');
+assert.ok(doPostSource.indexOf('isValidRequestId_(data.requestId)') < doPostSource.indexOf('SpreadsheetApp.openById'),
+  'invalid request IDs must be rejected before opening the spreadsheet');
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('SpreadsheetApp.openById'),
   'unauthorized requests must be rejected before opening the spreadsheet');
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
@@ -49,6 +60,8 @@ assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss)') < doPostSource.index
   'all report tabs must be snapshotted before the first report write');
 assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup\)/,
   'a failed report write or verification must trigger rollback');
+assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
+  'receipt polling must reject malformed IDs before Script Properties lookup');
 assert.match(source, /function snapshotReportSheets_\(ss\)/,
   'report snapshot helper must exist');
 assert.match(source, /function restoreReportSheets_\(ss, backup\)/,
