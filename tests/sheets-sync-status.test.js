@@ -42,17 +42,26 @@ test('status helper updates visible text, state, and accessible label', () => {
 test('initial status distinguishes a recorded attempt from a verified receipt', () => {
   context.initialSheetsSyncStatus();
   assert.equal(context.sheetsSyncStatus.state, 'idle');
-  assert.match(context.sheetsSyncStatus.message, /^Last attempt /);\n  assert.match(context.sheetsSyncStatus.message, /no saved verification receipt/);
+  assert.match(context.sheetsSyncStatus.message, /^Last attempt /);
+  assert.match(context.sheetsSyncStatus.message, /no saved verification receipt/);
 });
 
 test('missing timestamp displays an honest not-synced-yet state', () => {
-  context.state.settings.lastSheetsSync = '';\n  context.state.settings.lastSheetsVerified = '';
+  context.state.settings.lastSheetsSync = '';
+  context.state.settings.lastSheetsVerified = '';
   context.initialSheetsSyncStatus();
   assert.equal(context.sheetsSyncStatus.state, 'idle');
   assert.equal(context.sheetsSyncStatus.message, 'Sheets not synced yet');
 });
 
-test('a verified receipt is shown as the last verified time', () => {\n  context.state.settings.lastSheetsVerified = '2026-12-01T11:00:00.000Z';\n  context.initialSheetsSyncStatus();\n  assert.equal(context.sheetsSyncStatus.state, 'verified');\n  assert.match(context.sheetsSyncStatus.message, /^Last verified /);\n});\n\ntest('toolbar exposes a live accessible sync-status element', () => {
+test('a verified receipt is shown as the last verified time', () => {
+  context.state.settings.lastSheetsVerified = '2026-12-01T11:00:00.000Z';
+  context.initialSheetsSyncStatus();
+  assert.equal(context.sheetsSyncStatus.state, 'verified');
+  assert.match(context.sheetsSyncStatus.message, /^Last verified /);
+});
+
+test('toolbar exposes a live accessible sync-status element', () => {
   assert.match(source, /id="sheets-sync-status" role="status" aria-live="polite"/);
 });
 
@@ -70,6 +79,7 @@ test('manual sync attempts also publish a visible syncing state', () => {
 
 test('verified receipt, not form submission, controls the success status', () => {
   assert.match(source, /receipt\.ok===true&&receipt\.verified===true/);
-  assert.match(source, /setSheetsSyncStatus\('verified','Google Sheets verified '\+localTime\+/);\n  assert.match(source, /recordSheetsSyncVerified\(receipt\.syncedAt\)/);
+  assert.match(source, /setSheetsSyncStatus\('verified','Google Sheets verified '\+localTime\+/);
+  assert.match(source, /recordSheetsSyncVerified\(receipt\.syncedAt\)/);
   assert.match(source, /setSheetsSyncStatus\('failed','Sheets sync failed: '\+String\(error\)\)/);
 });
