@@ -1,0 +1,48 @@
+'use strict';
+
+const fs = require('node:fs');
+const vm = require('node:vm');
+const assert = require('node:assert/strict');
+const html = fs.readFileSync('index.html', 'utf8');
+
+function extract(name, nextName) {
+  const start = html.indexOf('function ' + name + '(');
+  assert.notEqual(start, -1, name + ' must exist');
+  const end = html.indexOf('\nfunction ' + nextName + '(', start + 10);
+  assert.ok(end > start, 'end marker for ' + name + ' must exist');
+  return html.slice(start, end).trimEnd();
+}
+
+const reportContext = {};
+vm.createContext(reportContext);
+vm.runInContext(extract('reportCsv', 'exportReportsCsv'), reportContext);
+const report = reportContext.reportCsv([
+  { Name: 'PLA', Count: 2 },
+  { Name: 'ABS', Count: 3 }
+]);
+assert.equal(report, '"Name","Count"\n"PLA","2"\n"ABS","3"');
+assert.equal(report.includes('\\n'), false, 'report CSV must not contain literal backslash-n separators');
+
+const salesContext = {
+  state: {
+    sales: [{ id: 'sale-1', date: '2026-12-01', customerId: 'customer-1', branch: 'Main', status: 'paid', notes: '' }],
+    customers: []
+  },
+  sortedSales: rows => rows,
+  saleCostInfo: () => ({ known: true, total: 3 }),
+  custName: () => 'Test Customer',
+  saleLines: () => [{ productName: 'Lamp', qty: 1 }],
+  num: value => Number(value),
+  saleTaxable: () => 10,
+  saleTax: () => 1.8,
+  saleRev: () => 11.8,
+  saleProfit: () => 7
+};
+vm.createContext(salesContext);
+vm.runInContext(extract('csvCell', 'salesCsv') + '\n' + extract('salesCsv', 'offerFile'), salesContext);
+const sales = salesContext.salesCsv();
+assert.equal(sales.split('\n').length, 2, 'sales CSV must contain a separate header and data row');
+assert.equal(sales.includes('\\n'), false, 'sales CSV must not contain literal backslash-n separators');
+
+process.stdout.write('PASS report CSV uses real line breaks\\n');
+process.stdout.write('PASS sales CSV uses real line breaks\\n');
