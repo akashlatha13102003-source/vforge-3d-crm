@@ -109,7 +109,7 @@ input::placeholder,textarea::placeholder{color:var(--ink-2);opacity:.7}
 .sec h2{font-size:20px;font-weight:600}
 .figures+.cols{margin-top:34px}
 .cols{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:8px 48px;align-items:start}
-.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}\n.analytics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}.analytics-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}.analytics-label{color:var(--ink-2);font-size:13px}.analytics-value{display:block;font:700 25px/1.2 var(--display);margin:5px 0}.analytics-note,.analytics-foot{color:var(--ink-2);font-size:12.5px}.analytics-bars{display:flex;flex-direction:column;gap:13px;margin-top:14px}.analytics-bar-row{display:grid;grid-template-columns:minmax(90px,1fr) minmax(70px,2fr) auto;gap:10px;align-items:center;font-size:13px}.analytics-track{height:9px;background:var(--sunk);border-radius:99px;overflow:hidden}.analytics-fill{height:100%;background:var(--accent);border-radius:99px}.analytics-two{display:grid;grid-template-columns:1fr 1fr;gap:28px}@media(max-width:860px){.analytics-grid{grid-template-columns:1fr 1fr}.analytics-two{grid-template-columns:1fr}}
 .fig{padding:18px 18px 18px 0;display:flex;flex-direction:column;gap:2px}
 .fig+.fig{padding-left:20px;border-left:1px solid var(--line)}
 .fig-l{color:var(--ink-2);font-size:14px}
@@ -916,7 +916,7 @@ function toast(msg,bad){
 }
 
 /* ---------- rendering: shell ---------- */
-var NAV=[['overview','Overview','overview',''],['printers','Printers','printers',''],['filament','Filament','filament','1'],['products','Products','products','2'],['sales','Sales','sales','3'],['customers','Customers','customers',''],['wastage','Wastage','wastage',''],['transfers','Branch Transfers','transfers',''],['supplies','Consumables','products',''],['marketing','Marketing','marketing',''],['reports','Reports','overview','']];
+var NAV=[['overview','Overview','overview',''],['analytics','Analytics','overview',''],['printers','Printers','printers',''],['filament','Filament','filament','1'],['products','Products','products','2'],['sales','Sales','sales','3'],['customers','Customers','customers',''],['wastage','Wastage','wastage',''],['transfers','Branch Transfers','transfers',''],['supplies','Consumables','products',''],['marketing','Marketing','marketing',''],['reports','Reports','overview','']];
 function renderNav(){
   $('#nav').innerHTML=NAV.map(function(n){
     return '<button data-view="'+n[0]+'"'+(state.view===n[0]?' aria-current="page"':'')+'>'+ICONS[n[2]]+'<span>'+n[1]+'</span>'+(n[3]?'<span class="step" aria-hidden="true">'+n[3]+'</span>':'')+'</button>';
@@ -932,8 +932,8 @@ function renderNotice(){
 }
 function searchBox(ph){return '<label class="search"><span class="sr">Search</span><input id="q" type="search" placeholder="'+esc(ph)+'" value="'+esc(state.q)+'" autocomplete="off"></label>';}
 function renderToolbar(){
-  var v=state.view,T={overview:'Overview',printers:'Printers',filament:'Filament',products:'Products',sales:'Sales',customers:'Customers',reports:'Reports',wastage:'Wastage',transfers:'Branch Transfers',supplies:'Consumables & Supplies',marketing:'Marketing'},right='';
-  if(v==='overview')right='<div class="seg" role="group" aria-label="Period"><button data-act="period:30" aria-pressed="'+(state.period==='30')+'">Last 30 days</button><button data-act="period:all" aria-pressed="'+(state.period==='all')+'">All time</button></div><button class="btn" data-act="settings">Settings</button>';
+  var v=state.view,T={analytics:'Analytics',overview:'Overview',printers:'Printers',filament:'Filament',products:'Products',sales:'Sales',customers:'Customers',reports:'Reports',wastage:'Wastage',transfers:'Branch Transfers',supplies:'Consumables & Supplies',marketing:'Marketing'},right='';
+  if(v==='overview'||v==='analytics')right='<div class="seg" role="group" aria-label="Period"><button data-act="period:30" aria-pressed="'+(state.period==='30')+'">Last 30 days</button><button data-act="period:all" aria-pressed="'+(state.period==='all')+'">All time</button></div><button class="btn" data-act="settings">Settings</button>';
   if(v==='printers')right='<button class="btn" data-act="settings">Electricity price</button><button class="btn primary" data-act="new-printer">Add printer</button>';
   if(v==='filament')right='<button class="btn primary" data-act="new-purchase">Log purchase</button>';
   if(v==='products')right=searchBox('Search products')+'<button class="btn primary" data-act="new-product">New product</button>';
@@ -953,7 +953,7 @@ function renderToolbar(){
 function renderContent(){
   var c=$('#content');
   if(!state.ready){c.innerHTML='<p class="muted">Loading your workspace\u2026</p>';return;}
-  var fn={overview:vOverview,printers:vPrinters,filament:vFilament,products:vProducts,sales:vSales,customers:vCustomers,reports:vReports,wastage:vWastage,transfers:vTransfers,supplies:vSupplies,marketing:vMarketing}[state.view];
+  var fn={analytics:vAnalytics,overview:vOverview,printers:vPrinters,filament:vFilament,products:vProducts,sales:vSales,customers:vCustomers,reports:vReports,wastage:vWastage,transfers:vTransfers,supplies:vSupplies,marketing:vMarketing}[state.view];
   c.innerHTML=fn();
   if(state.view==='filament'){
     var search=$('[data-filament-tab-search]');
@@ -994,7 +994,46 @@ function vStart(){
     +li(s,'Record a sale','The selling price and the customer\u2019s details.','new-sale','Record sale',p)
     +'</ol>'+(state.printers.length?'':'<p class="small muted" style="margin-top:16px">Optional: <button class="linkish" data-view="printers">add your printers</button> so electricity is included in each product\u2019s cost.</p>')+'</section>';
 }
-function vOverview(){
+
+function vAnalytics(){
+  var list=periodSales(),paid=list.filter(function(s){return s.status!=='pending';}),pending=list.filter(function(s){return s.status==='pending';});
+  var invoiced=sum(list,saleTaxable),collected=sum(paid,saleRev),outstanding=sum(pending,saleRev);
+  var costed=list.filter(function(s){return saleCostInfo(s).known;}),unknown=list.length-costed.length;
+  var profit=sum(costed,saleProfit),average=paid.length?sum(paid,saleTaxable)/paid.length:0;
+  var cards='<div class="analytics-grid">'
+    +'<div class="analytics-card"><span class="analytics-label">Invoiced sales (before GST)</span><strong class="analytics-value">'+money(invoiced)+'</strong><span class="analytics-note">'+list.length+' orders</span></div>'
+    +'<div class="analytics-card"><span class="analytics-label">Collected payments</span><strong class="analytics-value">'+money(collected)+'</strong><span class="analytics-note">'+paid.length+' paid orders · invoice total incl. GST</span></div>'
+    +'<div class="analytics-card"><span class="analytics-label">Outstanding payments</span><strong class="analytics-value">'+money(outstanding)+'</strong><span class="analytics-note">'+pending.length+' pending orders</span></div>'
+    +'<div class="analytics-card"><span class="analytics-label">Known profit before GST remittance</span><strong class="analytics-value">'+(costed.length?signed(profit):'—')+'</strong><span class="analytics-note">'+costed.length+' costed orders · '+unknown+' incomplete</span></div></div>';
+  var months=[],now=new Date();
+  for(var i=5;i>=0;i--){var d=new Date(now.getFullYear(),now.getMonth()-i,1),key=d.getFullYear()+'-'+pad(d.getMonth()+1);months.push({key:key,name:d.toLocaleDateString('en-IN',{month:'short',year:'2-digit'}),value:0});}
+  var monthMap=new Map(months.map(function(m){return [m.key,m];}));
+  list.forEach(function(s){var m=monthMap.get(String(s.date||'').slice(0,7));if(m)m.value+=saleTaxable(s);});
+  function bars(items,format){
+    if(!items.length)return '<p class="muted">No data in this period.</p>';
+    var max=Math.max.apply(null,items.map(function(x){return x.value;}).concat([0.000001]));
+    return '<div class="analytics-bars">'+items.map(function(x){var w=Math.max(0,Math.min(100,x.value/max*100));return '<div class="analytics-bar-row"><span title="'+esc(x.name)+'">'+esc(x.name)+'</span><div class="analytics-track"><div class="analytics-fill" style="width:'+w.toFixed(1)+'%"></div></div><strong>'+format(x.value)+'</strong></div>';}).join('')+'</div>';
+  }
+  var products=new Map(),branches=new Map();
+  list.forEach(function(s){
+    var branch=String(s.branch||'Unassigned').trim()||'Unassigned',b=branches.get(branch)||{name:branch,orders:0,revenue:0,pending:0};b.orders++;b.revenue+=saleTaxable(s);if(s.status==='pending')b.pending+=saleRev(s);branches.set(branch,b);
+    saleLines(s).forEach(function(l){var key=l.productId||l.productName||'unspecified',p=products.get(key)||{name:l.productName||prodName(s)||'Unspecified',value:0};p.value+=Math.max(0,num(l.qty));products.set(key,p);});
+  });
+  var top=Array.from(products.values()).sort(function(a,b){return b.value-a.value;}).slice(0,5);
+  var branchRows=Array.from(branches.values()).sort(function(a,b){return b.revenue-a.revenue;});
+  var waste=state.wastage.filter(function(w){return state.period==='all'||(w.date||'')>=ymd(new Date(Date.now()-30*86400000));});
+  var reasons=new Map();waste.forEach(function(w){var k=String(w.reason||'Unspecified');reasons.set(k,(reasons.get(k)||0)+Math.max(0,num(w.grams));});
+  var wasteRows=Array.from(reasons.entries()).map(function(e){return {name:e[0],value:e[1]};}).sort(function(a,b){return b.value-a.value;}).slice(0,5);
+  var coverage=list.length?Math.round(costed.length/list.length*100):0;
+  return cards
+    +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Monthly taxable sales</h2><span class="small muted">Last 6 months</span></div>'+bars(months,function(v){return money(v);})+'</section>'
+    +'<section class="sec"><div class="sec-head"><h2>Order economics</h2></div><div class="analytics-card"><span class="analytics-label">Average paid order value (before GST)</span><strong class="analytics-value">'+(paid.length?money(average):'—')+'</strong></div><div class="analytics-card" style="margin-top:10px"><span class="analytics-label">Cost coverage</span><strong class="analytics-value">'+(list.length?coverage+'%':'—')+'</strong><span class="analytics-note">'+costed.length+' of '+list.length+' orders have complete cost data</span></div></section></div>'
+    +'<div class="analytics-two"><section class="sec"><div class="sec-head"><h2>Top products by units sold</h2></div>'+bars(top,function(v){return v.toLocaleString('en-IN')+' pcs';})+'</section>'
+    +'<section class="sec"><div class="sec-head"><h2>Wastage by reason</h2><span class="small muted">'+fmtG(waste.reduce(function(t,w){return t+Math.max(0,num(w.grams));},0))+' recorded</span></div>'+bars(wasteRows,function(v){return fmtG(v);})+'</section></div>'
+    +'<section class="sec"><div class="sec-head"><h2>Branch performance</h2></div>'+(branchRows.length?'<div style="overflow-x:auto"><table><thead><tr><th>Branch</th><th class="num">Orders</th><th class="num">Taxable sales</th><th class="num">Pending</th></tr></thead><tbody>'+branchRows.map(function(b){return '<tr><td>'+esc(b.name)+'</td><td class="num">'+b.orders+'</td><td class="num">'+money(b.revenue)+'</td><td class="num">'+money(b.pending)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="muted">No branch sales in this period.</p>')+'</section>'
+    +'<p class="analytics-foot">Financial figures use the CRM’s existing GST and saved-cost calculations. Known profit includes only orders with complete recorded costs. Product and wastage breakdowns use the selected period.</p>';
+}
+\nfunction vOverview(){
   var S=getStats(),low=num(state.settings.lowStock);
   var rows=Array.from(S.values()).sort(function(a,b){return (a.bought?a.left/a.bought:0)-(b.bought?b.left/b.bought:0);});
   var stock=rows.length?'<section class="sec"><div class="sec-head"><h2>Filament on hand</h2><button class="linkish" data-view="filament">Open filament</button></div>'+rows.slice(0,6).map(function(e){return spoolRow(e,low);}).join('')+'</section>':'';
