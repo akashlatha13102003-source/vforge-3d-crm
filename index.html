@@ -529,16 +529,37 @@ function errMsg(e){
   if(e&&e.status===403)return 'Cloud access denied. Check the Supabase RLS policies.';
   return (e&&e.message)||'Could not save. Try again.';
 }
+var sheetsSyncStatus={state:'idle',message:''};
+function setSheetsSyncStatus(status,message){
+  sheetsSyncStatus.state=status||'idle';
+  sheetsSyncStatus.message=message||'';
+  var el=document.getElementById('sheets-sync-status');
+  if(el){
+    el.textContent=sheetsSyncStatus.message;
+    el.setAttribute('data-state',sheetsSyncStatus.state);
+    el.setAttribute('aria-label','Google Sheets sync: '+sheetsSyncStatus.message);
+  }
+}
+function initialSheetsSyncStatus(){
+  var last=state.settings&&state.settings.lastSheetsSync;
+  if(last&&Number.isFinite(Date.parse(last))){
+    var when=new Date(last).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+    setSheetsSyncStatus('idle','Last sync attempt '+when);
+  }else setSheetsSyncStatus('idle','Sheets not synced yet');
+}
 var autoSheetsTimer=null,autoSheetsBusy=false,autoSheetsQueued=false;
 function queueAutoSheetsSync(reason,retryCount){
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url||!state.ready)return;
-  if(autoSheetsBusy){autoSheetsQueued=true;return;}
+  if(autoSheetsBusy){autoSheetsQueued=true;setSheetsSyncStatus('queued','Changes queued for Sheets sync');return;}
+  setSheetsSyncStatus('queued','Changes waiting to sync to Sheets');
   clearTimeout(autoSheetsTimer);
   autoSheetsTimer=setTimeout(function(){
     if(autoSheetsBusy){autoSheetsQueued=true;return;}
     autoSheetsBusy=true;
+    setSheetsSyncStatus('syncing','Syncing reports to Google Sheets…');
     syncGoogleSheets(true).then(function(){
+      setSheetsSyncStatus('verified','Google Sheets sync verified just now');
       autoSheetsBusy=false;
       if(autoSheetsQueued){
         autoSheetsQueued=false;
@@ -560,8 +581,9 @@ function queueAutoSheetsSync(reason,retryCount){
         autoSheetsTimer=setTimeout(function(){
           queueAutoSheetsSync('retry:'+String(reason||'change'),attempts+1);
         },delay);
-      }else if(window.console&&console.warn){
-        console.warn('Automatic Google Sheets sync failed after retries:',error);
+      }else{
+        setSheetsSyncStatus('failed','Sheets sync failed after retries. Open Reports and retry.');
+        if(window.console&&console.warn)console.warn('Automatic Google Sheets sync failed after retries:',error);
       }
     });
   },900);
@@ -922,9 +944,11 @@ function renderToolbar(){
   if(v==='supplies')right='<button class="btn" data-act="use-supply">Record usage</button><button class="btn primary" data-act="buy-supply">Log purchase</button>';
   if(v==='marketing')right=searchBox('Search marketing records')+'<button class="btn primary" data-act="new-marketing">Add entry</button>'; 
   if(v==='reports')right='<button class="btn" data-act="test-sheets">Test Google Sheets</button><button class="btn primary" data-act="sync-sheets">Sync to Google Sheets</button><button class="btn" data-act="export-report-csv">Export reports CSV</button>';
-  var refresh='<span class="small muted hide-sm" id="stamp"></span><button class="btn" id="refresh-btn" data-act="refresh" title="Load the latest data">'+ICONS.refresh+'<span>Refresh</span></button>';
+  var refresh='<span class="small muted hide-sm" id="stamp"></span><span class="small muted" id="sheets-sync-status" role="status" aria-live="polite"></span><button class="btn" id="refresh-btn" data-act="refresh" title="Load the latest data">'+ICONS.refresh+'<span>Refresh</span></button>';
   $('#toolbar').innerHTML='<h1>'+T[v]+'</h1><div class="bar-right">'+refresh+right+'</div>';
   setStamp();
+  if(sheetsSyncStatus.state==='idle'&&!sheetsSyncStatus.message)initialSheetsSyncStatus();
+  else setSheetsSyncStatus(sheetsSyncStatus.state,sheetsSyncStatus.message);
 }
 function renderContent(){
   var c=$('#content');
@@ -1868,9 +1892,11 @@ function recordSheetsSyncAttempt(attemptedAt){
 function syncGoogleSheets(silent){
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url){
+    setSheetsSyncStatus('failed','Google Sheets URL is not configured. Add it in Settings.');
     if(!silent)toast('Add your Google Sheets Web App URL in Settings first.',true);
     return Promise.reject(new Error('Google Sheets URL is not configured'));
   }
+  setSheetsSyncStatus('syncing','Syncing reports to Google Sheets…');
   if(!silent)toast('Sending reports and waiting for Google Sheets verification…');
 
   // Every request gets a unique ID. Apps Script stores its final receipt and
@@ -1896,11 +1922,13 @@ function syncGoogleSheets(silent){
       finished=true;cleanup();
       recordSheetsSyncAttempt(started).then(function(){
         if(error){
+          setSheetsSyncStatus('failed','Sheets sync failed: '+String(error));
           if(!silent)toast('Google Sheets sync failed: '+error,true);
           reject(new Error(error));
           return;
         }
         var localTime=new Date(receipt.syncedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+        setSheetsSyncStatus('verified','Google Sheets verified '+localTime);
         if(!silent)toast('✓ Google Sheets verified at '+localTime+
           ' · Products '+receipt.productRows+
           ' · Sales '+receipt.salesRows+
