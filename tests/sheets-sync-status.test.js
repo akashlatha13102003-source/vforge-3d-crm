@@ -61,6 +61,17 @@ test('a verified receipt is shown as the last verified time', () => {
   assert.match(context.sheetsSyncStatus.message, /^Last verified /);
 });
 
+
+test('a newer attempt is shown without hiding the previous verified receipt', () => {
+  context.state.settings.lastSheetsSync = '2026-12-01T12:00:00.000Z';
+  context.state.settings.lastSheetsVerified = '2026-12-01T11:00:00.000Z';
+  context.initialSheetsSyncStatus();
+  assert.equal(context.sheetsSyncStatus.state, 'idle');
+  assert.match(context.sheetsSyncStatus.message, /^Last attempt /);
+  assert.match(context.sheetsSyncStatus.message, /last verified /);
+  assert.match(context.sheetsSyncStatus.message, /no saved verification receipt for this attempt/);
+});
+
 test('toolbar exposes a live accessible sync-status element', () => {
   assert.match(source, /id="sheets-sync-status" role="status" aria-live="polite"/);
 });
