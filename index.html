@@ -2223,7 +2223,7 @@ function openSettings(){
   wireSubmit(form,function(){
     var low=Math.max(0,num(ctl(form,'low').value));
     var newUrl=ctl(form,'sheets').value.trim();
-    var nextSettings={currency:ctl(form,'currency').value,lowStock:low,powerRate:Math.max(0,num(ctl(form,'rate').value)),googleSheetsUrl:newUrl,googleSheetsToken:ctl(form,'sheets-token').value||s.googleSheetsToken||'',lastSheetsSync:s.lastSheetsSync||''};
+    var nextSettings={currency:ctl(form,'currency').value,lowStock:low,powerRate:Math.max(0,num(ctl(form,'rate').value)),googleSheetsUrl:newUrl,googleSheetsToken:ctl(form,'sheets-token').value||s.googleSheetsToken||'',lastSheetsSync:s.lastSheetsSync||'',lastSheetsVerified:s.lastSheetsVerified||''};
     var powerRateChanged=num(s.powerRate)!==nextSettings.powerRate;
     return save('settings','main',nextSettings).then(function(ok){
       if(ok){
