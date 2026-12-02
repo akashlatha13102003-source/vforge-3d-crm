@@ -592,6 +592,34 @@ function queueAutoSheetsSync(reason,retryCount){
     });
   },300);
 }
+function manualSyncGoogleSheets(){
+  // Manual and automatic syncs share one in-page lock. Apps Script serializes
+  // writes server-side, but overlapping browser requests can still apply an
+  // older snapshot after a newer one.
+  if(autoSheetsBusy){
+    autoSheetsQueued=true;
+    setSheetsSyncStatus('queued','Manual sync queued until the current sync finishes');
+    toast('A Google Sheets sync is already running. Your manual sync has been queued.');
+    return Promise.resolve(false);
+  }
+  if(autoSheetsTimer){clearTimeout(autoSheetsTimer);autoSheetsTimer=null;}
+  autoSheetsBusy=true;
+  return syncGoogleSheets(false).then(function(receipt){
+    autoSheetsBusy=false;
+    if(autoSheetsQueued){
+      autoSheetsQueued=false;
+      queueAutoSheetsSync('queued-after-manual',0);
+    }
+    return receipt;
+  },function(error){
+    autoSheetsBusy=false;
+    if(autoSheetsQueued){
+      autoSheetsQueued=false;
+      queueAutoSheetsSync('queued-after-manual-failure',0);
+    }
+    throw error;
+  });
+}
 function syncStateAfterSave(col){
   return Promise.resolve().then(function(){return backend.fetch(col);}).then(function(docs){
     onDocs(col,docs);
@@ -2268,7 +2296,7 @@ document.addEventListener('click',function(e){
     else if(a.indexOf('edit-marketing:')===0)openMarketingEdit(a.slice(15));
     else if(a.indexOf('delete-marketing:')===0){var mid=a.slice(17);if(confirm('Delete this Marketing entry? Product/filament availability will be recalculated.'))remove('marketing',mid).then(function(ok){if(ok)toast('Marketing entry deleted');});}
     else if(a==='settings')openSettings();
-    else if(a==='sync-sheets')syncGoogleSheets();
+    else if(a==='sync-sheets')manualSyncGoogleSheets();
     else if(a==='test-sheets')testGoogleSheets();
     else if(a==='export-report-csv')exportReportsCsv();
     else if(a==='refresh')refresh(false);

@@ -40,8 +40,20 @@ vm.createContext(context);
 vm.runInContext(declarations, context);
 
 function test(name, fn) {
-  try { fn(); process.stdout.write('PASS ' + name + '\n'); }
-  catch (e) { process.stderr.write('FAIL ' + name + ': ' + e.message + '\n'); process.exitCode = 1; }
+  try {
+    const result = fn();
+    if (result && typeof result.then === 'function') {
+      result.then(() => process.stdout.write('PASS ' + name + '\n'), e => {
+        process.stderr.write('FAIL ' + name + ': ' + e.message + '\n');
+        process.exitCode = 1;
+      });
+      return;
+    }
+    process.stdout.write('PASS ' + name + '\n');
+  } catch (e) {
+    process.stderr.write('FAIL ' + name + ': ' + e.message + '\n');
+    process.exitCode = 1;
+  }
 }
 
 test('Marketing is included in automatic Google Sheets sync coverage', () => {
@@ -79,6 +91,41 @@ test('local save refresh snapshots update the baseline without double-queuing', 
   const count = queued.length;
   context.onDocs('marketing', [{ id: 'm1', quantity: 3 }], true);
   assert.equal(queued.length, count);
+});
+
+test('manual Sheets sync uses the shared in-flight lock and queues behind automatic sync', async () => {
+  let resolveSync;
+  let syncCalls = 0;
+  const queueCalls = [];
+  const statusCalls = [];
+  const manualContext = {
+    autoSheetsBusy: true,
+    autoSheetsQueued: false,
+    autoSheetsTimer: null,
+    syncGoogleSheets: () => { syncCalls++; return new Promise(resolve => { resolveSync = resolve; }); },
+    setSheetsSyncStatus: (state, message) => statusCalls.push({ state, message }),
+    toast: () => {},
+    clearTimeout: () => {},
+    queueAutoSheetsSync: reason => queueCalls.push(reason),
+    Promise
+  };
+  vm.createContext(manualContext);
+  vm.runInContext(extractFunction('manualSyncGoogleSheets'), manualContext);
+  const queuedResult = await manualContext.manualSyncGoogleSheets();
+  assert.equal(queuedResult, false);
+  assert.equal(syncCalls, 0);
+  assert.equal(manualContext.autoSheetsQueued, true);
+  assert.equal(statusCalls[0].state, 'queued');
+
+  manualContext.autoSheetsBusy = false;
+  manualContext.autoSheetsQueued = false;
+  const pending = manualContext.manualSyncGoogleSheets();
+  assert.equal(syncCalls, 1);
+  assert.equal(manualContext.autoSheetsBusy, true);
+  resolveSync({ ok: true });
+  const receipt = await pending;
+  assert.deepEqual(receipt, { ok: true });
+  assert.equal(manualContext.autoSheetsBusy, false);
 });
 
 test('boot routes subscription snapshots through remote-change detection', () => {
