@@ -1933,6 +1933,15 @@ function sheetsPayload(){
   });
 }
 
+
+function backupSettingsForExport(settings){
+  var safe=Object.assign({},settings||{});
+  // The Apps Script shared secret grants write access to the linked report spreadsheet.
+  // Never include it in a downloadable backup that may be shared or stored elsewhere.
+  delete safe.googleSheetsToken;
+  return safe;
+}
+
 function normalizeBackupForValidation(data){
   // Older schema-v2 exports predate Marketing. Only a missing property is
   // compatible; a present but malformed value must remain visible to validation.
@@ -2219,7 +2228,7 @@ function openSettings(){
     var b=e.target.closest('[data-export]');
     if(b){
       if(b.dataset.export==='csv')offerFile('vforge-3d-sales.csv',salesCsv());
-      else offerFile('vforge-3d-backup.json',JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:2,filaments:state.filaments,printers:state.printers,products:state.products,customers:state.customers,sales:state.sales,wastage:state.wastage,transfers:state.transfers,supplies:state.supplies,marketing:state.marketing,settings:state.settings},null,2));
+      else offerFile('vforge-3d-backup.json',JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:2,filaments:state.filaments,printers:state.printers,products:state.products,customers:state.customers,sales:state.sales,wastage:state.wastage,transfers:state.transfers,supplies:state.supplies,marketing:state.marketing,settings:backupSettingsForExport(state.settings)},null,2));
       return;
     }
     var c=e.target.closest('[data-cloud-action]');
