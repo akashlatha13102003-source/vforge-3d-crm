@@ -543,11 +543,17 @@ function setSheetsSyncStatus(status,message){
 }
 function initialSheetsSyncStatus(){
   var settings=state.settings||{},verified=settings.lastSheetsVerified,attempt=settings.lastSheetsSync;
-  if(verified&&Number.isFinite(Date.parse(verified))){
-    var verifiedWhen=new Date(verified).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+  var verifiedTime=verified?Date.parse(verified):NaN,attemptTime=attempt?Date.parse(attempt):NaN;
+  var hasVerified=Number.isFinite(verifiedTime),hasAttempt=Number.isFinite(attemptTime);
+  if(hasVerified&&hasAttempt&&attemptTime>verifiedTime){
+    var attemptWhen=new Date(attemptTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+    var verifiedWhen=new Date(verifiedTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+    setSheetsSyncStatus('idle','Last attempt '+attemptWhen+' · last verified '+verifiedWhen+' · no saved verification receipt for this attempt');
+  }else if(hasVerified){
+    var verifiedWhen=new Date(verifiedTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
     setSheetsSyncStatus('verified','Last verified '+verifiedWhen);
-  }else if(attempt&&Number.isFinite(Date.parse(attempt))){
-    var attemptWhen=new Date(attempt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
+  }else if(hasAttempt){
+    var attemptWhen=new Date(attemptTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
     setSheetsSyncStatus('idle','Last attempt '+attemptWhen+' · no saved verification receipt');
   }else setSheetsSyncStatus('idle','Sheets not synced yet');
 }
