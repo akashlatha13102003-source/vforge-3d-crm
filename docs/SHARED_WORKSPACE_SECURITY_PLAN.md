@@ -237,3 +237,63 @@ The existing primary key `(user_id, collection, id)` is incompatible with a full
 6. Run the acceptance matrix and compare all existing record IDs and payloads before enabling production traffic.
 
 This recommendation is a design decision, not an applied migration. It needs staging validation and review of the complete index definitions/dependencies before executable SQL is finalized.
+
+
+## Live Supabase reconciliation — 2026-12-02 (connector-verified, supersedes older screenshot notes)
+
+Project: `ogvbazpddpspmxvylypu` (production, ACTIVE_HEALTHY, PostgreSQL 17.6.1, ap-south-1). All queries in this audit were SELECT-only. No database objects, rows, grants, policies, or deployments were changed.
+
+### Current row inventory
+
+- `vforge_records`: 234 rows, one distinct `user_id`.
+- `vforge_workspaces`: 1 row.
+- `vforge_workspace_members`: 1 row; role distribution: one `admin`.
+- 82 records have `workspace_id = 1876c832-42d5-43bf-ab6e-e9c3de10a16a`; 152 records have `workspace_id IS NULL`.
+- All 234 records belong to user `20ec8472-cf47-4b20-82ac-39811042ace4`.
+
+Collection distribution (total / NULL workspace / assigned):
+
+| Collection | Total | NULL workspace | Assigned |
+|---|---:|---:|---:|
+| customers | 11 | 11 | 0 |
+| filaments | 80 | 5 | 75 |
+| marketing | 7 | 7 | 0 |
+| printers | 6 | 0 | 6 |
+| products | 51 | 51 | 0 |
+| sales | 14 | 14 | 0 |
+| settings | 1 | 0 | 1 |
+| supplies | 2 | 2 | 0 |
+| transfers | 60 | 60 | 0 |
+| wastage | 2 | 2 | 0 |
+
+### Current schema and access facts
+
+- `vforge_records` has RLS enabled (not FORCE RLS); `workspace_id` is nullable.
+- Primary key remains `(user_id, collection, id)`.
+- Foreign keys: `user_id -> auth.users(id) ON DELETE CASCADE`; `workspace_id -> vforge_workspaces(id) ON DELETE RESTRICT`.
+- No duplicate keys were returned for `(workspace_id, collection, id)` in the current snapshot. This does not make NULL-workspace records safe for a workspace-scoped unique index or backfill.
+- Four permissive authenticated policies exist on `vforge_records`, all user-only: SELECT/DELETE use `auth.uid() = user_id`; INSERT uses the same expression in WITH CHECK; UPDATE uses it in USING and WITH CHECK.
+- No policies were returned for `vforge_workspaces` or `vforge_workspace_members`.
+- Authenticated has SELECT/INSERT/UPDATE/DELETE table grants on `vforge_records`; no such ordinary grants were returned for workspace or membership tables. The service_role grants shown are platform-level and do not provide a safe browser membership bootstrap.
+- One BEFORE UPDATE trigger on `vforge_records` invokes `vforge_set_updated_at()`. The function is not SECURITY DEFINER and currently has no fixed `search_path` setting; Security Advisor flags this as a warning.
+- Security Advisor also flags leaked-password protection as disabled.
+
+### Reconciliation with older notes
+
+Older design notes and screenshots refer to 98 rows and zero NULL workspace IDs. Those observations are stale and are superseded by this live connector snapshot. Do not rely on the earlier 98-row count or the earlier assumption that every record already has a workspace assignment.
+
+### Migration blockers (hard stop)
+
+1. 152 records have NULL `workspace_id`. Do not set the column NOT NULL, add a workspace-scoped unique constraint as a cutover assumption, or change the primary key until the intended workspace mapping for all 152 records is explicitly confirmed and a backup/export is verified.
+2. Do not bulk-assign the 152 rows merely because there is currently one workspace and one owner. This is plausible but still a data migration decision; prepare a dry-run mapping report and require explicit review before any UPDATE.
+3. The current app adapter is user-scoped and does not write or filter `workspace_id`; do not replace RLS policies or activate the shared-workspace adapter until a coordinated app/database release is ready.
+4. Workspace and membership tables currently have no RLS policies and no ordinary authenticated grants. Design and test a trusted bootstrap/invitation path before enabling browser access.
+5. Keep the existing primary key and timestamp trigger until all dependencies and the final workspace identity strategy are reviewed.
+
+### No-cost continuation plan
+
+- Continue with read-only production catalog/data checks.
+- Prepare SQL in GitHub only; no paid Supabase branch is required.
+- Build a dry-run mapping/export verification script and tests. It must report expected changes without executing them.
+- Test pure migration logic locally or in repository CI; do not use the inactive staging project or create a Supabase branch without separately checking its billing implications.
+- Production data changes require a separate explicit approval after backup, mapping review, and rollback plan.
