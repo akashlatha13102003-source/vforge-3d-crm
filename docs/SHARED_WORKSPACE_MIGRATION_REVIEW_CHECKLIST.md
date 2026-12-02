@@ -46,3 +46,16 @@ Status: **draft / not approved for production**. This checklist is intended to a
 - Keep the database backup and exports outside the affected project.
 
 No database migration has been run by this checklist.
+
+## Live connector re-check — 2026-12-02 (supersedes older 98-row screenshot snapshot)
+
+- [x] Re-check production counts: 234 records, 1 workspace, 1 membership (role `admin`).
+- [x] Re-check workspace assignment: 82 records assigned; **152 records have NULL workspace_id**.
+- [x] Re-check duplicate target key query: no duplicates returned for the current non-null / grouped key snapshot.
+- [x] Re-check record RLS: four authenticated user-only policies; workspace and membership tables have no policies.
+- [x] Re-check grants: authenticated CRUD on records; no ordinary authenticated grants returned for workspace/membership tables.
+- [ ] Reconcile all 152 NULL-workspace rows with an explicit approved mapping; do not infer or bulk-update them silently.
+- [ ] Verify a fresh backup/export and row/payload hashes before any production migration.
+- [ ] Re-run all counts and duplicate/dependency checks immediately before any approved migration.
+
+**Hard stop:** no production UPDATE, ALTER, policy replacement, or application cutover until the 152-row mapping is reviewed and the app adapter is coordinated with RLS.
