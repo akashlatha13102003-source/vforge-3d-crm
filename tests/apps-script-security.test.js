@@ -53,7 +53,7 @@ const nestedRows = JSON.parse(JSON.stringify(validRows));
 nestedRows[validationContext.VFORGE_REPORTS[0].key][0].label = { nested: true };
 assert.throws(() => validationContext.validatePayload_(nestedRows), /Unsupported object value/);
 const driftRows = JSON.parse(JSON.stringify(validRows));
-driftRows[validationContext.VFORGE_REPORTS[0].key][0].extra = 'unexpected';
+driftRows[validationContext.VFORGE_REPORTS[0].key].push({ id: '2', label: 'second', amount: 5, extra: 'unexpected' });
 assert.throws(() => validationContext.validatePayload_(driftRows), /Unexpected column/);
 const emptyHeaders = JSON.parse(JSON.stringify(validRows));
 emptyHeaders[validationContext.VFORGE_REPORTS[0].key] = [{}];
