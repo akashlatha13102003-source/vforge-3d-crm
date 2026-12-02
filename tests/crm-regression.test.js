@@ -265,9 +265,10 @@ test('JSON backup export includes all CRM collections/settings including Marketi
   const exportStart = source.indexOf("offerFile('vforge-3d-backup.json'");
   assert.notEqual(exportStart, -1, 'JSON backup export action must exist');
   const exportHandler = source.slice(exportStart, exportStart + 700);
-  for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing','settings']) {
+  for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing']) {
     assert.match(exportHandler, new RegExp(key + ':state\\.' + key));
   }
+  assert.match(exportHandler, /settings:backupSettingsForExport\\(state\\.settings\\)/);
 });
 test('Google Sheets payload includes all report groups supported by the CRM', () => {
   const start = source.indexOf('function sheetsPayload(){');
