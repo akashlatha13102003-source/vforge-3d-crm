@@ -57,7 +57,8 @@ vm.runInContext(['readReportSignatures_', 'getChangedReports_', 'rememberReportS
 const signatureData = { filament: [{ id: 'f1' }], products: [{ id: 'p1' }] };
 assert.equal(signatureContext.getChangedReports_(signatureData).length, 2);
 signatureContext.rememberReportSignatures_(signatureData, signatureContext.VFORGE_REPORTS);
-assert.equal(Object.keys(signatureStore).filter(key => key.indexOf('VFORGE_REPORT_SIGNATURE_') === 0).length, 1);
+assert.deepEqual(Object.keys(signatureStore), ['VFORGE_REPORT_SIGNATURES']);
+assert.ok(signatureStore.VFORGE_REPORT_SIGNATURES, 'all signatures must be stored in the single checkpoint property');
 assert.equal(signatureContext.getChangedReports_(signatureData).length, 0);
 const beforeFailedCheckpoint = signatureStore.VFORGE_REPORT_SIGNATURES;
 signatureContext.PropertiesService.getScriptProperties = () => ({
