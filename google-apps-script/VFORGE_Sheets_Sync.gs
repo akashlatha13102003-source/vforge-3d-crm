@@ -407,10 +407,27 @@ function validatePayload_(data) {
       throw new Error('Missing or invalid "' + report.key +
         '" array. No report tabs were changed.');
     }
-    data[report.key].forEach(function(row, index) {
+    var rows = data[report.key];
+    var headers = rows.length ? Object.keys(rows[0]) : [];
+    if (rows.length && !headers.length) {
+      throw new Error('No columns supplied for ' + report.name + '. No report tabs were changed.');
+    }
+    rows.forEach(function(row, index) {
       if (!row || typeof row !== 'object' || Array.isArray(row)) {
-        throw new Error('Invalid row ' + (index + 1) + ' in ' + report.key);
+        throw new Error('Invalid row ' + (index + 1) + ' in ' + report.key + '. No report tabs were changed.');
       }
+      Object.keys(row).forEach(function(header) {
+        if (headers.indexOf(header) === -1) {
+          throw new Error('Unexpected column in ' + report.name + ', row ' + (index + 1) + '. No report tabs were changed.');
+        }
+        var value = row[header];
+        if (value !== null && value !== undefined && typeof value === 'object') {
+          throw new Error('Unsupported object value in ' + report.name + ', row ' + (index + 1) + ', column ' + header + '. No report tabs were changed.');
+        }
+        if (typeof value === 'number' && !isFinite(value)) {
+          throw new Error('Invalid numeric value in ' + report.name + ', row ' + (index + 1) + ', column ' + header + '. No report tabs were changed.');
+        }
+      });
     });
   });
 }
