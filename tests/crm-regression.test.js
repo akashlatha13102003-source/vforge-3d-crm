@@ -268,7 +268,7 @@ test('JSON backup export includes all CRM collections/settings including Marketi
   for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing']) {
     assert.match(exportHandler, new RegExp(key + ':state\\.' + key));
   }
-  assert.match(exportHandler, /settings:backupSettingsForExport\\(state\\.settings\\)/);
+  assert.ok(exportHandler.includes('settings:backupSettingsForExport(state.settings)'), 'backup must use the token-redacting settings export helper');
 });
 test('Google Sheets payload includes all report groups supported by the CRM', () => {
   const start = source.indexOf('function sheetsPayload(){');
