@@ -40,8 +40,20 @@ vm.createContext(context);
 vm.runInContext(declarations, context);
 
 function test(name, fn) {
-  try { fn(); process.stdout.write('PASS ' + name + '\n'); }
-  catch (e) { process.stderr.write('FAIL ' + name + ': ' + e.message + '\n'); process.exitCode = 1; }
+  try {
+    const result = fn();
+    if (result && typeof result.then === 'function') {
+      result.then(() => process.stdout.write('PASS ' + name + '\n'), e => {
+        process.stderr.write('FAIL ' + name + ': ' + e.message + '\n');
+        process.exitCode = 1;
+      });
+      return;
+    }
+    process.stdout.write('PASS ' + name + '\n');
+  } catch (e) {
+    process.stderr.write('FAIL ' + name + ': ' + e.message + '\n');
+    process.exitCode = 1;
+  }
 }
 
 test('Marketing is included in automatic Google Sheets sync coverage', () => {
