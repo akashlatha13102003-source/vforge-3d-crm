@@ -314,6 +314,22 @@ test('workspace rollout runbook requires staging and coordinated app/database cu
   assert.match(runbook, /No production database migration has been applied by this runbook/);
 });
 
+test('JSON backup export redacts the Google Sheets shared write token', () => {
+  const start = source.indexOf('function backupSettingsForExport(');
+  const end = source.indexOf('\nfunction normalizeBackupForValidation', start);
+  assert.ok(start >= 0 && end > start, 'backup settings export helper must exist');
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(source.slice(start, end), context);
+  const safe = context.backupSettingsForExport({ currency: 'INR', googleSheetsUrl: 'https://example.invalid', googleSheetsToken: 'secret-token' });
+  assert.equal(safe.currency, 'INR');
+  assert.equal(safe.googleSheetsUrl, 'https://example.invalid');
+  assert.equal(Object.prototype.hasOwnProperty.call(safe, 'googleSheetsToken'), false);
+  assert.equal(typeof context.backupSettingsForExport(null), 'object');
+  const exportStart = source.indexOf("offerFile('vforge-3d-backup.json'");
+  assert.match(source.slice(exportStart, exportStart + 700), /settings:backupSettingsForExport\(state\.settings\)/);
+});
+
 test('backup validation only defaults a missing Marketing collection, not malformed supplied data', () => {
   const helper = source.slice(source.indexOf('function normalizeBackupForValidation('), source.indexOf('\nfunction testGoogleSheets'));
   assert.ok(helper.includes('Object.prototype.hasOwnProperty.call(data,\'marketing\')'));
