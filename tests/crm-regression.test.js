@@ -265,9 +265,10 @@ test('JSON backup export includes all CRM collections/settings including Marketi
   const exportStart = source.indexOf("offerFile('vforge-3d-backup.json'");
   assert.notEqual(exportStart, -1, 'JSON backup export action must exist');
   const exportHandler = source.slice(exportStart, exportStart + 700);
-  for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing','settings']) {
+  for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing']) {
     assert.match(exportHandler, new RegExp(key + ':state\\.' + key));
   }
+  assert.ok(exportHandler.includes('settings:backupSettingsForExport(state.settings)'), 'backup must use the token-redacting settings export helper');
 });
 test('Google Sheets payload includes all report groups supported by the CRM', () => {
   const start = source.indexOf('function sheetsPayload(){');
@@ -312,6 +313,36 @@ test('workspace rollout runbook requires staging and coordinated app/database cu
   assert.match(runbook, /Replace the four permissive user-only policies/);
   assert.match(runbook, /Never deploy a workspace-only database policy set while the old user-scoped adapter is still the active production client/);
   assert.match(runbook, /No production database migration has been applied by this runbook/);
+});
+
+test('JSON backup export redacts the Google Sheets shared write token', () => {
+  const start = source.indexOf('function backupSettingsForExport(');
+  const end = source.indexOf('\nfunction normalizeBackupForValidation', start);
+  assert.ok(start >= 0 && end > start, 'backup settings export helper must exist');
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(source.slice(start, end), context);
+  const safe = context.backupSettingsForExport({ currency: 'INR', googleSheetsUrl: 'https://example.invalid', googleSheetsToken: 'secret-token' });
+  assert.equal(safe.currency, 'INR');
+  assert.equal(safe.googleSheetsUrl, 'https://example.invalid');
+  assert.equal(Object.prototype.hasOwnProperty.call(safe, 'googleSheetsToken'), false);
+  assert.equal(typeof context.backupSettingsForExport(null), 'object');
+  const exportStart = source.indexOf("offerFile('vforge-3d-backup.json'");
+  assert.match(source.slice(exportStart, exportStart + 700), /settings:backupSettingsForExport\(state\.settings\)/);
+});
+
+test('backup validation only defaults a missing Marketing collection, not malformed supplied data', () => {
+  const helper = source.slice(source.indexOf('function normalizeBackupForValidation('), source.indexOf('\nfunction testGoogleSheets'));
+  assert.ok(helper.includes('Object.prototype.hasOwnProperty.call(data,\'marketing\')'));
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(helper, context);
+  const legacy = { filaments: [] };
+  context.normalizeBackupForValidation(legacy);
+  assert.deepEqual(Array.from(legacy.marketing), []);
+  const malformed = { marketing: 'not-an-array' };
+  context.normalizeBackupForValidation(malformed);
+  assert.equal(malformed.marketing, 'not-an-array', 'malformed present values must reach the validator and fail');
 });
 
 test('backup validator is read-only and checks all exported collections', () => {

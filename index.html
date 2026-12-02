@@ -1932,6 +1932,23 @@ function sheetsPayload(){
     consumables:reportConsumables()
   });
 }
+
+
+function backupSettingsForExport(settings){
+  var safe=Object.assign({},settings||{});
+  // The Apps Script shared secret grants write access to the linked report spreadsheet.
+  // Never include it in a downloadable backup that may be shared or stored elsewhere.
+  delete safe.googleSheetsToken;
+  return safe;
+}
+
+function normalizeBackupForValidation(data){
+  // Older schema-v2 exports predate Marketing. Only a missing property is
+  // compatible; a present but malformed value must remain visible to validation.
+  if(data&&typeof data==='object'&&!Array.isArray(data)&&!Object.prototype.hasOwnProperty.call(data,'marketing'))data.marketing=[];
+  return data;
+}
+
 function testGoogleSheets(){
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url){toast('Add your Google Sheets Web App URL in Settings first.',true);return;}
@@ -2179,7 +2196,7 @@ function openSettings(){
           var groups=['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing'];
           var errors=[],warnings=[],counts={};
           if(!data||typeof data!=='object'||Array.isArray(data)){toast('Backup must contain a JSON object. No data was changed.',true);return;}
-          if(!Array.isArray(data.marketing))data.marketing=[]; // Backward-compatible with older backups.
+          data=normalizeBackupForValidation(data);
           if(data.schemaVersion!==2)warnings.push('Schema version is '+esc(data.schemaVersion==null?'missing':data.schemaVersion)+'; this CRM currently exports version 2.');
           groups.forEach(function(k){
             if(!Array.isArray(data[k]))errors.push(k+' must be an array.');
@@ -2211,7 +2228,7 @@ function openSettings(){
     var b=e.target.closest('[data-export]');
     if(b){
       if(b.dataset.export==='csv')offerFile('vforge-3d-sales.csv',salesCsv());
-      else offerFile('vforge-3d-backup.json',JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:2,filaments:state.filaments,printers:state.printers,products:state.products,customers:state.customers,sales:state.sales,wastage:state.wastage,transfers:state.transfers,supplies:state.supplies,marketing:state.marketing,settings:state.settings},null,2));
+      else offerFile('vforge-3d-backup.json',JSON.stringify({exportedAt:new Date().toISOString(),schemaVersion:2,filaments:state.filaments,printers:state.printers,products:state.products,customers:state.customers,sales:state.sales,wastage:state.wastage,transfers:state.transfers,supplies:state.supplies,marketing:state.marketing,settings:backupSettingsForExport(state.settings)},null,2));
       return;
     }
     var c=e.target.closest('[data-cloud-action]');
