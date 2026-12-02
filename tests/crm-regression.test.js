@@ -314,6 +314,20 @@ test('workspace rollout runbook requires staging and coordinated app/database cu
   assert.match(runbook, /No production database migration has been applied by this runbook/);
 });
 
+test('backup validation only defaults a missing Marketing collection, not malformed supplied data', () => {
+  const helper = source.slice(source.indexOf('function normalizeBackupForValidation('), source.indexOf('\\nfunction testGoogleSheets'));
+  assert.ok(helper.includes('Object.prototype.hasOwnProperty.call(data,\'marketing\')'));
+  const context = {};
+  vm.createContext(context);
+  vm.runInContext(helper, context);
+  const legacy = { filaments: [] };
+  context.normalizeBackupForValidation(legacy);
+  assert.deepEqual(Array.from(legacy.marketing), []);
+  const malformed = { marketing: 'not-an-array' };
+  context.normalizeBackupForValidation(malformed);
+  assert.equal(malformed.marketing, 'not-an-array', 'malformed present values must reach the validator and fail');
+});
+
 test('backup validator is read-only and checks all exported collections', () => {
   assert.match(source, /data-backup-preview/);
   assert.match(source, /JSON\.parse\(raw\)/);
