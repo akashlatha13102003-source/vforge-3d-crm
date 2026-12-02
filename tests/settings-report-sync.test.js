@@ -7,6 +7,7 @@ const start = source.indexOf("var nextSettings={currency:ctl(form,'currency').va
 const end = source.indexOf('\n  });', start);
 assert.ok(start >= 0 && end > start, 'settings save handler must persist a complete settings object');
 const block = source.slice(start, end);
+assert.match(block, /lastSheetsVerified:s\.lastSheetsVerified\|\|''/, 'settings saves must preserve the last verified Google Sheets receipt');
 assert.match(block, /var powerRateChanged=num\(s\.powerRate\)!==nextSettings\.powerRate/);
 assert.match(block, /state\.settings=Object\.assign\(\{\},state\.settings,nextSettings\)/);
 assert.match(block, /if\(powerRateChanged\)queueAutoSheetsSync\('settings:powerRate'\)/);
