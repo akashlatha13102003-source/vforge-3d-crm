@@ -268,20 +268,39 @@ function reportSignature_(rows) {
   return Utilities.base64Encode(digest);
 }
 
+function readReportSignatures_(props) {
+  var raw = props.getProperty('VFORGE_REPORT_SIGNATURES') || '';
+  if (!raw) return {};
+  try {
+    var parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch (ignore) {
+    // A damaged optimization cache must cause a safe rewrite, never a skipped report.
+    return {};
+  }
+}
+
 function getChangedReports_(data) {
   var props = PropertiesService.getScriptProperties();
+  var signatures = readReportSignatures_(props);
   return VFORGE_REPORTS.filter(function(report) {
-    var previous = props.getProperty('VFORGE_REPORT_SIGNATURE_' + report.key) || '';
+    var previous = Object.prototype.hasOwnProperty.call(signatures, report.key)
+      ? signatures[report.key]
+      : (props.getProperty('VFORGE_REPORT_SIGNATURE_' + report.key) || '');
     return previous !== reportSignature_(data[report.key]);
   });
 }
 
 function rememberReportSignatures_(data, reports) {
   var props = PropertiesService.getScriptProperties();
-  reports.forEach(function(report) {
-    props.setProperty('VFORGE_REPORT_SIGNATURE_' + report.key,
-      reportSignature_(data[report.key]));
+  var signatures = readReportSignatures_(props);
+  (reports || []).forEach(function(report) {
+    signatures[report.key] = reportSignature_(data[report.key]);
   });
+  // One Script Properties write makes the checkpoint all-or-nothing. A
+  // partial per-report update could otherwise cause a later retry to skip a
+  // tab that rollback had restored to its previous contents.
+  props.setProperty('VFORGE_REPORT_SIGNATURES', JSON.stringify(signatures));
 }
 
 /**
