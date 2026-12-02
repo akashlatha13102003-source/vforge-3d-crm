@@ -315,7 +315,7 @@ test('workspace rollout runbook requires staging and coordinated app/database cu
 });
 
 test('backup validation only defaults a missing Marketing collection, not malformed supplied data', () => {
-  const helper = source.slice(source.indexOf('function normalizeBackupForValidation('), source.indexOf('\\nfunction testGoogleSheets'));
+  const helper = source.slice(source.indexOf('function normalizeBackupForValidation('), source.indexOf('\nfunction testGoogleSheets'));
   assert.ok(helper.includes('Object.prototype.hasOwnProperty.call(data,\'marketing\')'));
   const context = {};
   vm.createContext(context);
