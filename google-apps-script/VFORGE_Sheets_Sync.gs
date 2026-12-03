@@ -58,10 +58,15 @@ function doPost(e) {
   var authChecked = false;
   var reportBackup = null;
   var changedReports = [];
+  var syncStartedAt = Date.now();
+  var phaseStartedAt = syncStartedAt;
+  var syncTimings = {};
 
   try {
     lock.waitLock(30000);
     lockAcquired = true;
+    syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     var raw = e && e.parameter ? e.parameter.payload : null;
     if (!raw && e && e.postData) {
@@ -90,15 +95,21 @@ function doPost(e) {
     authChecked = true;
     validatePayload_(data);
     changedReports = getChangedReports_(data);
+    syncTimings.validationMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
     if (ss.getId() !== VFORGE_SPREADSHEET_ID) {
       throw new Error('Spreadsheet ID mismatch. Refusing to write to an unexpected file.');
     }
+    syncTimings.openSpreadsheetMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     // Capture every report tab before the first write. Google Sheets has no
     // multi-tab transaction, so a later failure must restore earlier tabs.
     reportBackup = snapshotReportSheets_(ss, changedReports);
+    syncTimings.snapshotMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     VFORGE_REPORTS.forEach(function(report) {
       counts[report.key] = data[report.key].length;
@@ -114,6 +125,8 @@ function doPost(e) {
       writeReport_(ss, report.name, data[report.key]);
     });
     SpreadsheetApp.flush();
+    syncTimings.writeMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     // Verify the written data row counts on every report tab.
     changedReports.forEach(function(report) {
@@ -127,6 +140,8 @@ function doPost(e) {
       }
     });
     SpreadsheetApp.flush();
+    syncTimings.verificationMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     var receipt = {
       ok: true,
@@ -150,7 +165,11 @@ function doPost(e) {
       protectReportSheet_(ss, report.name);
     });
     SpreadsheetApp.flush();
+    syncTimings.protectionMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
     rememberReportSignatures_(data, changedReports);
+    syncTimings.signatureCheckpointMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
 
     // Sync Log maintenance is ancillary to the verified report write. If its
     // append, archive, or protection fails, preserve the verified reports and
@@ -178,6 +197,10 @@ function doPost(e) {
     }
     receipt.syncLogRecorded = !!logResult.recorded;
     receipt.syncLogReason = logResult.reason || '';
+    syncTimings.logMaintenanceMs = Date.now() - phaseStartedAt;
+    syncTimings.totalMs = Date.now() - syncStartedAt;
+    receipt.syncTimingsMs = syncTimings;
+    Logger.log('VFORGE SYNC TIMINGS: ' + JSON.stringify(syncTimings));
 
     // Publish the success receipt only after every final verification and
     // protection step has completed. Receipt polling runs in a separate GET
@@ -189,6 +212,8 @@ function doPost(e) {
 
   } catch (err) {
     var message = String(err && err.stack ? err.stack : err);
+    syncTimings.totalMs = Date.now() - syncStartedAt;
+    Logger.log('VFORGE SYNC TIMINGS (failed): ' + JSON.stringify(syncTimings));
     Logger.log('VFORGE SYNC FAILED: ' + message);
     // Reject unauthenticated requests without opening the spreadsheet, storing
     // a receipt, or allowing arbitrary callers to create failure-log entries.
