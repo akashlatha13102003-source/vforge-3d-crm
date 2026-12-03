@@ -221,6 +221,21 @@ function doPost(e) {
     // a receipt, or allowing arbitrary callers to create failure-log entries.
     if (!authChecked) return json_({ ok: false, verified: false, error: message });
 
+    // Validation or lock-timeout failures happen before this request owns the
+    // global lock. Do not write to the spreadsheet or Sync Log concurrently
+    // with the active sync; publish a safe receipt and let the next attempt run.
+    if (!lockAcquired) {
+      var preLockFailure = {
+        ok: false,
+        verified: false,
+        requestId: data && data.requestId || '',
+        syncedAt: new Date().toISOString(),
+        error: 'Sync could not start safely. Check the CRM settings and try again.'
+      };
+      storeReceipt_(data && data.requestId, preLockFailure);
+      return json_(preLockFailure);
+    }
+
     // Google Sheets cannot commit multiple tab writes atomically. Restore the
     // previous report contents if any report write/verification step failed.
     if (reportBackup && ss) {
