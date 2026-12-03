@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const source = fs.readFileSync('index.html', 'utf8');
+const sheetsScript = fs.readFileSync('google-apps-script/VFORGE_Sheets_Sync.gs', 'utf8');
 
 function extractFunction(name) {
   const start = source.indexOf('function ' + name + '(');
@@ -429,4 +430,25 @@ test('Filament search query survives cloud refresh re-renders until cleared or c
   assert.ok(source.includes("if(state.view==='filament')"), 'filter restoration must be limited to Filament tab');
   assert.ok(source.includes('state.filamentSearch=e.target.value'), 'typing and clearing must update stored query');
   assert.ok(source.includes('terms.every(function(term)'), 'all search terms must still be matched');
+});
+
+
+test('Google Sheets receipt IDs use secure unpredictable nonces and accept legacy in-flight IDs', () => {
+  assert.match(source, /window\.crypto\.getRandomValues\(randomBytes\)/);
+  assert.match(source, /var randomBytes=new Uint8Array\(16\)/);
+  assert.match(source, /var requestId='vforge_'\+Date\.now\(\)\.toString\(36\)\+'_\+nonce/);
+  assert.match(sheetsScript, /\(\?:\[a-z0-9\]\{1,16\}\|\[a-f0-9\]\{32\}\)/);
+});
+
+test('public Google Sheets receipts do not expose detailed server error traces', () => {
+  assert.match(sheetsScript, /error: 'Sync failed\. Open the Google Sheets Sync Log for details\.'/);
+  assert.match(sheetsScript, /Logger\.log\('VFORGE SYNC FAILED: '\+message\)/);
+  assert.match(sheetsScript, /writeSyncLog_\(ss, data \|\| \{\}, failureReceipt, message\)/);
+});
+
+test('public Google Sheets health endpoint does not disclose spreadsheet identifiers or report tabs', () => {
+  const start = sheetsScript.indexOf('function doGet(e) {');
+  const end = sheetsScript.indexOf('function doPost(e) {', start);
+  const health = sheetsScript.slice(start, end);
+  assert.doesNotMatch(health, /spreadsheetId: ss\.getId\(\)|spreadsheetName: ss\.getName\(\)|reportTabs:/);
 });

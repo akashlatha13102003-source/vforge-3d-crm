@@ -1974,7 +1974,20 @@ function syncGoogleSheets(silent){
 
   // Every request gets a unique ID. Apps Script stores its final receipt and
   // the browser retrieves it with JSONP, avoiding opaque sendBeacon responses.
-  var requestId='vforge_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,10);
+  // Use a cryptographically secure 128-bit nonce so public receipt URLs
+  // cannot be realistically guessed to read another sync's receipt.
+  if(!window.crypto||typeof window.crypto.getRandomValues!=='function'){
+    var randomError='Secure random number generation is unavailable in this browser. Update the browser before syncing.';
+    setSheetsSyncStatus('failed',randomError);
+    if(!silent)toast(randomError,true);
+    return Promise.reject(new Error(randomError));
+  }
+  var randomBytes=new Uint8Array(16);
+  window.crypto.getRandomValues(randomBytes);
+  var nonce=Array.prototype.map.call(randomBytes,function(byte){
+    return ('0'+byte.toString(16)).slice(-2);
+  }).join('');
+  var requestId='vforge_'+Date.now().toString(36)+'_'+nonce;
   var callbackName='vforgeSheetsReceipt_'+requestId.replace(/[^A-Za-z0-9_$]/g,'_');
   var payloadObject=JSON.parse(sheetsPayload());
   payloadObject.requestId=requestId;
