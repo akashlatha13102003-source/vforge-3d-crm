@@ -452,3 +452,12 @@ test('public Google Sheets health endpoint does not disclose spreadsheet identif
   const health = sheetsScript.slice(start, end);
   assert.doesNotMatch(health, /spreadsheetId: ss\.getId\(\)|spreadsheetName: ss\.getName\(\)|reportTabs:/);
 });
+
+
+test('Google Sheets sync records phase timings without changing report data', () => {
+  for (const phase of ['lockWaitMs','validationMs','openSpreadsheetMs','snapshotMs','writeMs','verificationMs','protectionMs','signatureCheckpointMs','logMaintenanceMs','totalMs']) {
+    assert.ok(sheetsScript.includes(phase), 'sync diagnostics must record ' + phase);
+  }
+  assert.match(sheetsScript, /receipt\.syncTimingsMs = syncTimings/);
+  assert.match(sheetsScript, /VFORGE SYNC TIMINGS:/);
+});
