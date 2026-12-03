@@ -63,11 +63,6 @@ function doPost(e) {
   var syncTimings = {};
 
   try {
-    lock.waitLock(30000);
-    lockAcquired = true;
-    syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
-    phaseStartedAt = Date.now();
-
     var raw = e && e.parameter ? e.parameter.payload : null;
     if (!raw && e && e.postData) {
       raw = e.postData.contents;
@@ -94,10 +89,17 @@ function doPost(e) {
     requireSyncToken_(data.authToken);
     authChecked = true;
     validatePayload_(data);
-    changedReports = getChangedReports_(data);
     syncTimings.validationMs = Date.now() - phaseStartedAt;
     phaseStartedAt = Date.now();
 
+    // Authenticate before taking the global script lock. Otherwise repeated
+    // unauthenticated requests can occupy the lock and delay legitimate syncs.
+    lock.waitLock(30000);
+    lockAcquired = true;
+    syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
+
+    changedReports = getChangedReports_(data);
     ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
     if (ss.getId() !== VFORGE_SPREADSHEET_ID) {
       throw new Error('Spreadsheet ID mismatch. Refusing to write to an unexpected file.');
