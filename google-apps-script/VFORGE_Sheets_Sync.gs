@@ -41,17 +41,12 @@ function doGet(e) {
       .setMimeType(ContentService.MimeType.JAVASCRIPT);
   }
 
-  try {
-    var ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
-    return json_({
-      ok: true,
-      // Do not disclose spreadsheet identifiers or internal tab names from
-      // this public diagnostic endpoint.
-      message: 'VFORGE 3D CRM sync endpoint is running'
-    });
-  } catch (err) {
-    return json_({ ok: false, error: String(err) });
-  }
+  // This public diagnostic only confirms that the web app is responding.
+  // Spreadsheet access is verified by the authenticated POST and final receipt.
+  return json_({
+    ok: true,
+    message: 'VFORGE 3D CRM sync endpoint is running'
+  });
 }
 
 function doPost(e) {
@@ -139,8 +134,6 @@ function doPost(e) {
       verified: true,
       syncedAt: new Date().toISOString(),
       crmTimestamp: data.syncedAt || '',
-      spreadsheetId: ss.getId(),
-      spreadsheetName: ss.getName(),
       filamentRows: counts.filament,
       productRows: counts.products,
       salesRows: counts.sales,
@@ -223,7 +216,6 @@ function doPost(e) {
       // Keep detailed diagnostics in the protected Sync Log and Apps Script
       // execution log; the public JSONP receipt should reveal no stack trace.
       error: 'Sync failed. Open the Google Sheets Sync Log for details.',
-      spreadsheetId: ss ? ss.getId() : VFORGE_SPREADSHEET_ID
     };
     storeReceipt_(data && data.requestId, failureReceipt);
 
@@ -241,7 +233,6 @@ function doPost(e) {
       ok: false,
       verified: false,
       error: message,
-      spreadsheetId: ss ? ss.getId() : VFORGE_SPREADSHEET_ID,
       rowsReceived: counts
     });
 
