@@ -63,11 +63,6 @@ function doPost(e) {
   var syncTimings = {};
 
   try {
-    lock.waitLock(30000);
-    lockAcquired = true;
-    syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
-    phaseStartedAt = Date.now();
-
     var raw = e && e.parameter ? e.parameter.payload : null;
     if (!raw && e && e.postData) {
       raw = e.postData.contents;
@@ -94,10 +89,17 @@ function doPost(e) {
     requireSyncToken_(data.authToken);
     authChecked = true;
     validatePayload_(data);
-    changedReports = getChangedReports_(data);
     syncTimings.validationMs = Date.now() - phaseStartedAt;
     phaseStartedAt = Date.now();
 
+    // Authenticate before taking the global script lock. Otherwise repeated
+    // unauthenticated requests can occupy the lock and delay legitimate syncs.
+    lock.waitLock(30000);
+    lockAcquired = true;
+    syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
+    phaseStartedAt = Date.now();
+
+    changedReports = getChangedReports_(data);
     ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
     if (ss.getId() !== VFORGE_SPREADSHEET_ID) {
       throw new Error('Spreadsheet ID mismatch. Refusing to write to an unexpected file.');
@@ -218,6 +220,21 @@ function doPost(e) {
     // Reject unauthenticated requests without opening the spreadsheet, storing
     // a receipt, or allowing arbitrary callers to create failure-log entries.
     if (!authChecked) return json_({ ok: false, verified: false, error: message });
+
+    // Validation or lock-timeout failures happen before this request owns the
+    // global lock. Do not write to the spreadsheet or Sync Log concurrently
+    // with the active sync; publish a safe receipt and let the next attempt run.
+    if (!lockAcquired) {
+      var preLockFailure = {
+        ok: false,
+        verified: false,
+        requestId: data && data.requestId || '',
+        syncedAt: new Date().toISOString(),
+        error: 'Sync could not start safely. Check the CRM settings and try again.'
+      };
+      storeReceipt_(data && data.requestId, preLockFailure);
+      return json_(preLockFailure);
+    }
 
     // Google Sheets cannot commit multiple tab writes atomically. Restore the
     // previous report contents if any report write/verification step failed.

@@ -461,3 +461,30 @@ test('Google Sheets sync records phase timings without changing report data', ()
   assert.match(sheetsScript, /receipt\.syncTimingsMs = syncTimings/);
   assert.match(sheetsScript, /VFORGE SYNC TIMINGS:/);
 });
+
+
+test('Google Sheets POST authenticates and validates before acquiring the global script lock', () => {
+  const start = sheetsScript.indexOf('function doPost(e) {');
+  const end = sheetsScript.indexOf('function reportSignature_', start);
+  const post = sheetsScript.slice(start, end);
+  const auth = post.indexOf('requireSyncToken_(data.authToken)');
+  const validation = post.indexOf('validatePayload_(data)');
+  const lock = post.indexOf('lock.waitLock(30000)');
+  const changed = post.indexOf('getChangedReports_(data)');
+  assert.ok(auth >= 0 && validation > auth && lock > validation && changed > lock,
+    'unauthenticated requests must not acquire the global sync lock');
+  assert.match(post, /Authenticate before taking the global script lock/);
+});
+
+
+test('pre-lock Sheets failures return a receipt without writing to the spreadsheet unlocked', () => {
+  const start = sheetsScript.indexOf('function doPost(e) {');
+  const end = sheetsScript.indexOf('function reportSignature_', start);
+  const post = sheetsScript.slice(start, end);
+  const guard = post.indexOf('if (!lockAcquired)');
+  const firstUnlockedReturn = post.indexOf('return json_(preLockFailure)');
+  const failureLog = post.indexOf('writeSyncLog_(ss, data || {}, failureReceipt, message)');
+  assert.ok(guard >= 0 && firstUnlockedReturn > guard && failureLog > firstUnlockedReturn,
+    'pre-lock failures must return before any spreadsheet failure-log write');
+  assert.match(post, /Sync could not start safely/);
+});
