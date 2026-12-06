@@ -463,7 +463,9 @@ test('backup validator is read-only and checks all exported collections', () => 
   context.normalizeBackupForValidation(malformed);
   assert.deepEqual(malformed.marketing, { unexpected: true },
     'a present but malformed Marketing value must remain visible for validation rather than being discarded');
-  assert.match(source, /if\(!Array\.isArray\(data\[k\]\)\)errors\.push\(k\+' must be an array\.'\)/);
+  assert.match(source, /function validateBackupStructure\(data\)/);
+  assert.match(source, /typeof row\.id!=='string'\|\|!row\.id\.trim\(\)/);
+  assert.match(source, /if\(!Array\.isArray\(data\[k\]\)\)\{errors\.push\(k\+' must be an array\.'\);return;\}/);
   assert.match(source, /JSON\.parse\(raw\)/);
   assert.match(source, /schemaVersion/);
   for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','settings']) {
