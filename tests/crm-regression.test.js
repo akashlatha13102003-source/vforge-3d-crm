@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'normalizeBackupForValidation', 'validateBackupStructure', 'productDeletionError', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
+  'normalizeBackupForValidation', 'validateBackupStructure', 'productDeletionError', 'saleStockWarnings', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -96,6 +96,27 @@ test('failed Supabase session refresh clears the single-flight guard for retry',
   assert.equal(cloudContext.cloudRefreshPromise, null,
     'a rejected refresh must not leave a permanently pending guard');
   assert.equal(calls, 1);
+});
+
+test('duplicate invoice lines aggregate stock demand before warning', () => {
+  context.state = {
+    products: [{ id: 'p1', name: 'Test print', quantityMade: 2, lines: [
+      { key: 'pla|black', name: 'PLA black', grams: 10 },
+      { key: 'pla|black', name: 'PLA black', grams: 5 }
+    ] }],
+    sales: [], marketing: []
+  };
+  context.productAvailableQty = () => 2;
+  context.productSavedExtraQtyForSale = () => 0;
+  context.fmtG = value => value + ' g';
+  const stats = new Map([['pla|black', { left: 20, name: 'PLA black' }]]);
+  const warnings = context.saleStockWarnings([
+    { productId: 'p1', qty: 2 },
+    { productId: 'p1', qty: 2 }
+  ], null, stats);
+  assert.equal(warnings.length, 2, 'one finished-stock warning and one combined filament warning');
+  assert.ok(warnings[0].includes('2 additional pieces need printing'));
+  assert.ok(warnings[1].includes('need 30 g'), 'recipe grams must be multiplied by combined extra quantity');
 });
 
 test('products with production, sales, Marketing, or transfer history cannot be deleted', () => {
