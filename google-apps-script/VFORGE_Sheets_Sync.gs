@@ -178,6 +178,12 @@ function doPost(e) {
     syncTimings.signatureCheckpointMs = Date.now() - phaseStartedAt;
     phaseStartedAt = Date.now();
 
+    // Persist the success receipt before the ancillary Sync Log work. Receipt
+    // storage is the browser's verification commit point; if it fails, the
+    // catch path can still roll back without leaving a false successful log row.
+    // Sync Log maintenance remains best-effort after this point.
+    storeReceipt_(data.requestId, receipt);
+
     // Sync Log maintenance is ancillary to the verified report write. If its
     // append, archive, or protection fails, preserve the verified reports and
     // surface a warning rather than rolling back good report data.
@@ -202,17 +208,12 @@ function doPost(e) {
       Logger.log('Reports verified, but Sync Log protection needs attention: ' +
         protectionWarning);
     }
-    receipt.syncLogRecorded = !!logResult.recorded;
-    receipt.syncLogReason = logResult.reason || '';
     syncTimings.logMaintenanceMs = Date.now() - phaseStartedAt;
     syncTimings.totalMs = Date.now() - syncStartedAt;
     receipt.syncTimingsMs = syncTimings;
     Logger.log('VFORGE SYNC TIMINGS: ' + JSON.stringify(syncTimings));
 
-    // Publish the success receipt only after every final verification and
-    // protection step has completed. Receipt polling runs in a separate GET
-    // request and must never observe a provisional success during this POST.
-    storeReceipt_(data.requestId, receipt);
+    // The success receipt was committed before ancillary Sync Log maintenance.
 
     Logger.log('VFORGE sync verified: ' + JSON.stringify(receipt));
     return json_(receipt);

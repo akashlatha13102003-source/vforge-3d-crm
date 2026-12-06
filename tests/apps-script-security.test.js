@@ -165,8 +165,8 @@ assert.ok(
   'report tabs must be protected before a successful Sync Log row is recorded'
 );
 assert.ok(
-  doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')") < doPostSource.indexOf('storeReceipt_(data.requestId, receipt)'),
-  'the success receipt must not become visible until Sync Log maintenance has been attempted'
+  doPostSource.indexOf('storeReceipt_(data.requestId, receipt)') < doPostSource.indexOf('writeSyncLog_(ss, data, receipt, \'\')'),
+  'the success receipt must be committed before ancillary Sync Log work so receipt failure can roll back without a false success row'
 );
 const logWriteCatch = doPostSource.indexOf('} catch (logErr)', doPostSource.indexOf('var logResult'));
 const syncLogProtect = doPostSource.indexOf("protectReportSheet_(ss, 'Sync Log')", logWriteCatch);
