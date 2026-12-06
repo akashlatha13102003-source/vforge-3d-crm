@@ -44,6 +44,9 @@ Audit snapshot: 2026-12-06.
 - The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
 ## Backup validation
 
+- **Recipe history also needed protection when sales or Marketing existed before production was logged.** Draft PR #124 extends the recipe immutability guard to production, sales, and Marketing demand, with regression coverage for zero-production records. CI status is pending.
+
+
 - **Backup records without stable IDs were previously accepted by the read-only preview.** Draft PR #123 requires every record in each exported collection to have a non-empty string ID and keeps duplicate IDs as explicit warnings. The preview remains read-only; no restore/import path is introduced. CI passed.
 ## Google Sheets hardening status
 
