@@ -106,9 +106,6 @@ test('duplicate invoice lines aggregate stock demand before warning', () => {
     ] }],
     sales: [], marketing: []
   };
-  context.productAvailableQty = () => 2;
-  context.productSavedExtraQtyForSale = () => 0;
-  context.fmtG = value => value + ' g';
   const stats = new Map([['pla|black', { left: 20, name: 'PLA black' }]]);
   const warnings = context.saleStockWarnings([
     { productId: 'p1', qty: 2 },
@@ -117,6 +114,7 @@ test('duplicate invoice lines aggregate stock demand before warning', () => {
   assert.equal(warnings.length, 2, 'one finished-stock warning and one combined filament warning');
   assert.ok(warnings[0].includes('2 additional pieces need printing'));
   assert.ok(warnings[1].includes('need 30 g'), 'recipe grams must be multiplied by combined extra quantity');
+  context.state = { products: [], sales: [], marketing: [], transfers: [] };
 });
 
 test('products with production, sales, Marketing, or transfer history cannot be deleted', () => {
@@ -142,6 +140,7 @@ test('products with production, sales, Marketing, or transfer history cannot be 
   context.state.transfers = [{ id: 't1', productId: 'p1', quantity: 1 }];
   assert.match(context.productDeletionError(product), /sales, Marketing, or branch transfers/,
     'branch transfers must preserve the product identity');
+  context.state = { products: [], sales: [], marketing: [], transfers: [] };
 });
 
 test('produced product recipe edits cannot rewrite historical filament consumption', () => {
