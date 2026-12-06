@@ -44,6 +44,9 @@ Audit snapshot: 2026-12-06.
 - The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
 ## Product history deletion and recipe safeguards
 
+- **Duplicate product lines in one invoice could understate the pre-save stock warning.** Draft PR #126 aggregates quantities by product and combines recipe grams before warning about extra production and filament shortages. CI passed. This is a warning-accuracy improvement, not transactional stock enforcement.
+
+
 - **Recipe edits could change historical usage when sales or Marketing existed before production was logged.** Draft PR #124 extends recipe immutability to production, sales, and Marketing demand. CI passed.
 - **Deleting a produced or referenced product could remove the recipe needed to calculate historical filament and consumable usage.** Draft PR #125 blocks deletion when production exists or sales, Marketing, or branch transfers reference the product; unused unreferenced products remain deletable. CI passed.
 ## Backup validation
