@@ -898,12 +898,22 @@ function protectReportSheet_(ss, name) {
 }
 
 function removeVforgeProtection_(sh) {
+  var failures = [];
   sh.getProtections(SpreadsheetApp.ProtectionType.SHEET).forEach(function(p) {
     var description = p.getDescription() || '';
     if (description.indexOf('VFORGE CRM') === 0) {
-      try { p.remove(); } catch (ignore) {}
+      try {
+        p.remove();
+      } catch (removeErr) {
+        failures.push(description + ': ' +
+          String(removeErr && removeErr.message ? removeErr.message : removeErr));
+      }
     }
   });
+  if (failures.length) {
+    throw new Error('Could not remove ' + failures.length +
+      ' VFORGE sheet protection(s): ' + failures.join('; '));
+  }
 }
 
 function json_(obj) {
