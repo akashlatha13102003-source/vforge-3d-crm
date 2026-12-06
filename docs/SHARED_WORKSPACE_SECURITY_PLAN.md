@@ -17,7 +17,7 @@ Status: design notes; **not a migration script and not approved for production**
 2. Admins can insert, update, and delete records for their workspace.
 3. Staff can select records for their workspace but cannot mutate records, including through direct PostgREST calls.
 4. A member of one workspace cannot infer or access records in another workspace.
-5. Existing 98 exported record rows are preserved and remain addressable; no destructive rewrite or ID regeneration.
+5. All 234 currently observed record rows must be preserved. The latest read-only audit found 152 rows with NULL `workspace_id`; do not backfill or reassign them without a reviewed, explicit mapping.
 6. No Supabase service-role key is shipped to the browser.
 
 ## Recommended migration sequence
@@ -69,7 +69,7 @@ Use separate real Admin and Staff accounts plus two workspaces. Run both app-lev
 | Refresh/reconnect | Same workspace and role resolved |
 | Membership missing or lookup error | Fail closed; no elevated access |
 
-Also test all eight collections, especially settings, wastage and transfers, and verify that delete/update behavior remains correct.
+Also test all ten collections (customers, filaments, marketing, printers, products, sales, settings, supplies, transfers, and wastage), and verify that delete/update behavior remains correct.
 
 ### F. Rollout and rollback
 - Apply additive schema/backfill only after backup and preflight pass.
@@ -87,62 +87,71 @@ The live policy names/definitions, all dependent constraints, and a safe members
 The candidate app and Sheets script are in a draft PR. This plan does not change the live site, Supabase database, or Google Sheets deployment.
 
 
-## Live preflight results reviewed from user-provided Supabase screenshots (2026-10-22)
+## Current live read-only Supabase audit (2026-12-06)
 
-These are direct observations from the screenshots, not a live connector query by this repository tooling:
+These findings are from a read-only inspection of the connected production project. No schema, data, policy, grant, or function changes were made.
 
-- RLS is enabled and not forced on all three tables.
-- `vforge_records`: 98 rows, 4 permissive user-scoped policies (SELECT, INSERT, UPDATE, DELETE).
-- `vforge_workspaces`: 1 row, RLS enabled, zero policies shown.
-- `vforge_workspace_members`: 1 row, RLS enabled, zero policies shown.
-- `vforge_records` columns include nullable `workspace_id uuid`; `user_id uuid`, `collection text`, and `id text` are NOT NULL.
-- Current record primary key is `(user_id, collection, id)`; `workspace_id` references `vforge_workspaces(id)`.
-- Workspace membership primary key is `(workspace_id, user_id)`; role has a check constraint permitting `admin` and `staff`.
-- The duplicate candidate query for `(workspace_id, collection, id)` returned zero rows.
-- The visible record distribution query showed 77 filaments, 6 printers, 14 products, and 1 settings row (98 total), all under the same workspace ID.
-- Sections 1, 3, 4 and 6 have been supplied as screenshots. The section 2 screenshot showed four user-scoped policies on `vforge_records`.
+### Record and workspace counts
 
-### Implications and remaining verification
+- Supabase project is ACTIVE_HEALTHY in Mumbai (`ap-south-1`), PostgreSQL 17.6.1.
+- `vforge_records`: 234 rows, one distinct `user_id`, one workspace with ID `1876c832-42d5-43bf-ab6e-e9c3de10a16a`, and 152 rows with `workspace_id IS NULL`.
+- The single observed record owner is user ID `20ec8472-cf47-4b20-82ac-39811042ace4`; the workspace has one membership with role `admin`.
+- Current distribution:
 
-- Because RLS is enabled but the workspace and membership tables have zero policies, ordinary authenticated access to those tables is likely denied by RLS unless another privileged/bypass path is used. Verify current app login/workspace loading before any policy change.
-- Do not make `workspace_id` NOT NULL or change the primary key until checking all rows for NULL workspace IDs and reviewing all foreign-key dependencies.
-- Zero duplicate candidate keys is encouraging, but does not itself prove that changing the primary key is safe.
-- The preflight screenshot does not show grants, triggers, all indexes, function definitions, or the actual contents of each record payload. Inspect these before finalizing executable migration SQL.
-- No live database changes have been made by this branch.
+| Collection | Rows | NULL workspace_id | Assigned workspace_id |
+|---|---:|---:|---:|
+| customers | 11 | 11 | 0 |
+| filaments | 80 | 5 | 75 |
+| marketing | 7 | 7 | 0 |
+| printers | 6 | 0 | 6 |
+| products | 51 | 51 | 0 |
+| sales | 14 | 14 | 0 |
+| settings | 1 | 0 | 1 |
+| supplies | 2 | 2 | 0 |
+| transfers | 60 | 60 | 0 |
+| wastage | 2 | 2 | 0 |
+| **Total** | **234** | **152** | **82** |
 
+- A duplicate check for `(workspace_id, collection, id)` returned no duplicate groups in the inspected snapshot. This does not make the NULL rows eligible for a workspace unique key.
+- `vforge_records` columns include `id text NOT NULL`, `user_id uuid NOT NULL`, `collection text NOT NULL`, `data jsonb NOT NULL`, timestamps, and nullable `workspace_id uuid`.
+- Current primary key is `(user_id, collection, id)`. `user_id` references `auth.users(id) ON DELETE CASCADE`; `workspace_id` references `vforge_workspaces(id) ON DELETE RESTRICT`.
+- `vforge_workspace_members` primary key is `(workspace_id, user_id)` and includes role, created_at, and created_by.
 
-## Additional live preflight findings from screenshots (2026-10-22)
+### RLS, grants, and trigger findings
 
-- Aggregate ownership query returned 98 total rows, 0 rows with NULL `workspace_id`, 1 distinct record owner, and 1 distinct workspace.
-- Per-owner distribution showed the same user/workspace pair owning all 98 rows.
-- Trigger inspection showed one trigger on `vforge_records`: `vforge_records_updated_at`, BEFORE UPDATE, calling `vforge_set_updated_at()`.
-- Table grants output showed `authenticated` has SELECT, INSERT, UPDATE, DELETE privileges on `vforge_records`; `postgres` has owner-level grants on all three tables. `service_role` has limited listed privileges on these tables. No ordinary `authenticated` table grants were shown for `vforge_workspaces` or `vforge_workspace_members`.
-- The function inventory section 10 has not yet been shown in the supplied screenshots; the definition and security settings of `vforge_set_updated_at()` have not been verified.
-- The screenshots do not visibly show index results from section 8, so the full index inventory is still pending.
-- No migration has been applied.
+- RLS is enabled (not FORCE) on `vforge_records`, `vforge_workspaces`, and `vforge_workspace_members`.
+- `vforge_records` has four permissive authenticated policies, scoped only by `auth.uid() = user_id` for SELECT, INSERT, UPDATE, and DELETE. These are user-scoped, not workspace-role policies.
+- No policies were returned for `vforge_workspaces` or `vforge_workspace_members`.
+- `authenticated` has SELECT, INSERT, UPDATE, and DELETE grants on `vforge_records`; no ordinary authenticated grants were found on the workspace or membership tables. `service_role` has limited grants.
+- One BEFORE UPDATE trigger, `vforge_records_updated_at`, calls `public.vforge_set_updated_at()`.
+- `vforge_set_updated_at()` only assigns `NEW.updated_at = now()` and returns `NEW`; it is not SECURITY DEFINER. The Security Advisor flagged its mutable `search_path`.
+- The Security Advisor also reports leaked-password protection disabled.
 
-### Next required verification before writing final migration SQL
+### Migration implications
 
-1. Review the complete index output from section 8.
-2. Review section 10 function output, including `vforge_set_updated_at()` if it appears in the query results.
-3. Check existing policies/grants for workspace and membership access and decide a secure membership-management bootstrap path. The current screenshots show zero RLS policies on those two tables and no ordinary authenticated table grants, so a role-aware browser app cannot safely rely on direct access to those tables until a reviewed policy/provisioning design exists.
-4. Build and test an additive migration plan and a rollback plan; do not apply it before Admin/Staff acceptance tests are possible.
+- **The 152 NULL `workspace_id` values are a hard migration blocker.** The fact that the database currently shows one workspace and one record owner is not authorization to assign every NULL row to that workspace.
+- The distribution shows that all 11 customers, all 7 marketing records, all 51 products, all 14 sales, both supplies, all 60 transfers, and both wastage records currently have NULL workspace IDs. Five filament rows are also NULL.
+- Produce a row-level dry-run mapping report with counts and payload hashes. Require explicit review of each proposed mapping before any UPDATE.
+- Do not set `workspace_id NOT NULL`, create a workspace-scoped unique key, change the primary key, or replace RLS policies until the NULL rows, FK dependencies, index definitions, and role/bootstrap design are resolved.
+- Workspace and membership RLS/grants must be coordinated with a matching app adapter. The current app does not load a verified workspace or role.
+- No production database changes have been made.
 
+### Required next verification
 
-- Section 10 function inventory screenshot (2026-10-22) returned only `auth.role()`, with `security_definer = false` and no function settings. This query only searches function names containing workspace/member/role; it does not prove no other relevant functions exist. The existing timestamp trigger function `vforge_set_updated_at()` should be reviewed separately.
-
-
-- Full trigger definition was returned by the user's read-only query (2026-10-22): `public.vforge_set_updated_at()` is a PL/pgSQL trigger function that only sets `NEW.updated_at = now()` and returns `NEW`. It is not SECURITY DEFINER. This function is a simple timestamp trigger and does not implement authorization.
-
+1. Capture a fresh backup/export and hashes immediately before any proposed migration.
+2. Generate a row-level mapping report for the 152 NULL rows; do not infer mappings from the single existing owner/workspace.
+3. Re-run duplicate checks after an approved mapping and inspect all index definitions and FK dependencies.
+4. Resolve the mutable `search_path` warning with a reviewed function migration (fixed safe `search_path` and schema-qualified references), and review the Auth leaked-password protection setting.
+5. Stage the full Admin/Staff/two-workspace policy and adapter acceptance matrix before production planning.
 
 ## Proposed migration blueprint (design only; not executable SQL)
 
 ### Target record model
 
 - Keep `vforge_records.user_id` as a required audit/last-writer identity for compatibility, but do not use it as the shared-record uniqueness key.
-- Introduce a reviewed unique constraint/index on `(workspace_id, collection, id)` only after verifying no NULL workspace IDs and no duplicates (the user-provided preflight showed 0 NULL workspace IDs and 0 duplicate candidate keys at inspection time).
+- Introduce a reviewed unique constraint/index on `(workspace_id, collection, id)` only after verifying no NULL workspace IDs and no duplicates (the latest audit found 152 NULL workspace IDs, so this remains blocked until an explicit mapping is reviewed and applied).
 - Change the application adapter in the same release to read by explicit `workspace_id`, upsert on `workspace_id,collection,id`, and scope deletes by `workspace_id,collection,id`.
-- Keep the existing primary key `(user_id,collection,id)` during the first additive stage. A second, separately reviewed stage can decide whether to replace it after checking dependencies. Do not drop it merely to enable shared upserts; a unique index on the workspace identity is sufficient for the new upsert target.
+- Keep the existing primary key `(user_id,collection,id)` only as a temporary compatibility measure during the additive stage. A workspace-scoped unique index may support an interim upsert only after the NULL backfill is approved, but it does not make the final schema fully workspace-safe. Before general multi-workspace release, replace the primary key with `(workspace_id,collection,id)` or implement an equivalent workspace-scoped identity after checking every dependent foreign key and application assumption.
 - Ensure all existing records retain their IDs and JSON payloads. Do not rewrite or regenerate IDs.
 
 ### Membership and authorization model
@@ -164,7 +173,7 @@ These are direct observations from the screenshots, not a live connector query b
 2. **Additive database phase:** add a unique workspace-record index concurrently where supported (or in a maintenance window if the migration runner requires a transaction); do not drop the current primary key. Add/verify only required grants and helper function after review.
 3. **Policy phase:** in one reviewed transaction, replace the four existing permissive user-only policies on `vforge_records` with the workspace-member/Admin rules, and add policies for workspace and membership tables. Verify exact current policy names immediately before applying; do not use guessed names.
 4. **App phase:** deploy a role-aware adapter that resolves membership, scopes every operation to workspace, uses the workspace conflict target, and fails closed. The app must not claim role security until database RLS is in place.
-5. **Verification:** test with separate Admin and Staff JWTs and two workspaces using both the UI and direct PostgREST calls. Confirm Staff write/delete requests are rejected, cross-workspace reads return no rows, Admin operations work, and all 98 existing rows remain unchanged.
+5. **Verification:** test with separate Admin and Staff JWTs and two workspaces using both the UI and direct PostgREST calls. Confirm Staff write/delete requests are rejected, cross-workspace reads return no rows, Admin operations work, and all 234 existing rows remain unchanged.
 6. **Rollback:** stop writes and restore the previous app build first if app behavior fails. Revert only the new policies/helper/grants/index after confirming the rollback does not expose data; restore prior policy definitions exactly from the captured snapshot. Never restore by deleting or replacing record payloads. Keep the original database backup outside the project.
 
 ### Release blockers that remain
@@ -176,7 +185,7 @@ These are direct observations from the screenshots, not a live connector query b
 - This blueprint is not executable SQL and has not changed the live database.
 
 
-## Application adapter compatibility audit (2026-10-22)
+## Application adapter compatibility audit (2026-12-06)
 
 Inspection of the current release-branch `index.html` confirms the browser Supabase adapter is not yet workspace-aware:
 - `rows(col)` filters by the current `user_id` and `collection`, not by `workspace_id`.
@@ -197,7 +206,7 @@ The browser adapter should not be switched to workspace mode until the database 
 3. Route every collection read through `workspace_id=eq.<verified workspace>` and `collection=eq.<collection>`; rely on RLS as the security boundary.
 4. On every save, send `workspace_id`, `user_id=auth.uid()`, `collection`, `id`, `data`, and `updated_at`; use `on_conflict=workspace_id,collection,id` only after the matching unique constraint exists.
 5. On every delete, filter by verified `workspace_id`, collection, and ID; RLS must independently reject Staff deletes.
-6. Do not perform a silent first-login import or automatic migration. Existing 98 records already have one workspace and one owner; keep their payloads and IDs unchanged while the adapter changes.
+6. Do not perform a silent first-login import or automatic migration. The 234 current records have one observed owner, but 152 have no workspace assignment. Keep all payloads and IDs unchanged; only assign workspaces through an approved mapping.
 7. If the membership/bootstrap endpoint fails, show a clear access error and do not fall back to user-only reads/writes under the new policy set.
 
 ### Required test matrix before enabling the adapter
@@ -207,9 +216,9 @@ The browser adapter should not be switched to workspace mode until the database 
 - A user from workspace B cannot read, mutate, or delete workspace A records, even if they guess record IDs.
 - Workspace ID tampering in browser requests is rejected by RLS.
 - Revoked membership stops access after the documented refresh/re-auth interval.
-- Existing owner sees the same 98 record IDs and equivalent JSON payloads after rollout.
+- Existing owner sees the same 234 record IDs and equivalent JSON payloads after rollout, after all NULL workspace IDs have been resolved through an approved mapping.
 - Save/delete/refresh and 10-second polling behave correctly after changing the conflict target.
-- Backup export still contains all eight application collections and can be opened as valid JSON.
+- Backup export still contains all ten application collections and can be opened as valid JSON.
 - Sheets sync UI continues to describe request-queued versus receipt-confirmed states accurately.
 
 This contract intentionally does not specify final executable policy SQL yet. The safe bootstrap design depends on how the first Admin and future Staff memberships will be provisioned without exposing privileged credentials in the browser.
