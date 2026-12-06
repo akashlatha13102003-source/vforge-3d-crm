@@ -818,6 +818,20 @@ function productProductionQuantityChangeError(product,quantity){
     :'';
 }
 
+function productDeletionError(product){
+  if(!product)return '';
+  var id=product.id;
+  var produced=Math.max(0,num(product.quantityMade))>0;
+  var hasSales=(state.sales||[]).some(function(sale){
+    return saleLines(sale).some(function(line){return (line.productId||sale.productId)===id;});
+  });
+  var hasMarketing=(state.marketing||[]).some(function(entry){return entry.productId===id;});
+  var hasTransfers=(state.transfers||[]).some(function(entry){return entry.productId===id;});
+  return produced||hasSales||hasMarketing||hasTransfers
+    ?'Cannot delete this product because it has recorded production or is referenced by sales, Marketing, or branch transfers. Keep the product record so historical stock and reports remain accurate.'
+    :'';
+}
+
 function productRecipeChangeError(product,lines){
   if(!product||productConsumedQuantity(product)<=0)return '';
   function totals(items){
@@ -1800,7 +1814,11 @@ function openProduct(id){
       price:ctl(form,'price').value.trim()===''?null:num(ctl(form,'price').value),gstRate:ctl(form,'gstRate').value===''?null:num(ctl(form,'gstRate').value),priceMode:ctl(form,'priceMode').value,otherCost:ctl(form,'other').value.trim()===''?null:num(ctl(form,'other').value),quantityMade:madeQty,lines:used,consumables:selectedConsumables,productionDate:ctl(form,'productionDate').value||'',createdAt:p?p.createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
     return save('products',p?p.id:backend.newId('products'),d).then(function(ok){if(ok)toast(p?'Product updated':'Product saved');return ok;});
   });
-  if(p)armDelete(form,function(){return remove('products',p.id).then(function(ok){if(ok)toast('Product deleted');return ok;});});
+  if(p)armDelete(form,function(){
+    var deleteError=productDeletionError(p);
+    if(deleteError){toast(deleteError,true);return Promise.resolve(false);}
+    return remove('products',p.id).then(function(ok){if(ok)toast('Product deleted');return ok;});
+  });
 }
 
 /* ---------- forms: printer ---------- */
