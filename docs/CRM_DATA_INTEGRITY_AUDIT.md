@@ -42,6 +42,10 @@ Audit snapshot: 2026-12-06.
 
 - **Browser-local mode is not multi-tab transactional.** `makeLocalBackend()` loads complete collection arrays into each tab's memory and writes the whole array back to `localStorage`. There is no cross-tab revision check or storage-event reconciliation in this adapter. Two tabs with stale snapshots can overwrite one another's collection changes. Treat local mode as single-tab only until it is moved to a transactional store or given a verified cross-tab locking/version strategy.
 - The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
+## Product history deletion and recipe safeguards
+
+- **Recipe edits could change historical usage when sales or Marketing existed before production was logged.** Draft PR #124 extends recipe immutability to production, sales, and Marketing demand. CI passed.
+- **Deleting a produced or referenced product could remove the recipe needed to calculate historical filament and consumable usage.** Draft PR #125 blocks deletion when production exists or sales, Marketing, or branch transfers reference the product; unused unreferenced products remain deletable. CI passed.
 ## Backup validation
 
 - **Recipe history also needed protection when sales or Marketing existed before production was logged.** Draft PR #124 extends the recipe immutability guard to production, sales, and Marketing demand, with regression coverage for zero-production records. CI status is pending.
