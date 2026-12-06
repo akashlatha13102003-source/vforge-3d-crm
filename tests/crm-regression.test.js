@@ -436,13 +436,13 @@ test('Filament search query survives cloud refresh re-renders until cleared or c
 test('Google Sheets receipt IDs use secure unpredictable nonces and accept legacy in-flight IDs', () => {
   assert.match(source, /window\.crypto\.getRandomValues\(randomBytes\)/);
   assert.match(source, /var randomBytes=new Uint8Array\(16\)/);
-  assert.match(source, /var requestId='vforge_'\+Date\.now\(\)\.toString\(36\)\+'_\+nonce/);
+  assert.match(source, /var requestId='vforge_'\+Date\.now\(\)\.toString\(36\)\+'_\'\+nonce/);
   assert.match(sheetsScript, /\(\?:\[a-z0-9\]\{1,16\}\|\[a-f0-9\]\{32\}\)/);
 });
 
 test('public Google Sheets receipts do not expose detailed server error traces', () => {
   assert.match(sheetsScript, /error: 'Sync failed\. Open the Google Sheets Sync Log for details\.'/);
-  assert.match(sheetsScript, /Logger\.log\('VFORGE SYNC FAILED: '\+message\)/);
+  assert.match(sheetsScript, /Logger\.log\('VFORGE SYNC FAILED: ' \+ message\)/);
   assert.match(sheetsScript, /writeSyncLog_\(ss, data \|\| \{\}, failureReceipt, message\)/);
 });
 

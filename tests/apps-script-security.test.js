@@ -89,7 +89,7 @@ assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSour
   'unauthorized requests must be rejected before opening the spreadsheet');
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
   'unauthenticated requests must return without entering the failure-log spreadsheet path');
-assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)') < doPostSource.indexOf('writeReport_(ss'),
+assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports, data)') < doPostSource.indexOf('writeReport_(ss'),
   'all report tabs must be snapshotted before the first report write');
 assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup, changedReports\)/,
   'a failed report write or verification must trigger rollback');
@@ -108,16 +108,19 @@ assert.ok(logWriteCatch >= 0 && syncLogProtect > logWriteCatch && protectCatch >
   'Sync Log protection must be attempted separately even when writing or archiving fails');
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
-assert.match(source, /function snapshotReportSheets_\(ss, reports\)/,
+assert.match(source, /function snapshotReportSheets_\(ss, reports, data\)/,
   'report snapshot helper must exist');
 assert.match(source, /function restoreReportSheets_\(ss, backup, reports\)/,
   'report rollback helper must exist');
 
 // Exercise the snapshot/restore helpers against a small in-memory Sheets mock.
-// These assertions verify actual restored values, formulas, frozen rows and
-// removal of tabs that did not exist before the attempted sync.
+// These assertions verify actual restored values, formulas, frozen rows,
+// column widths, header font weights and removal of newly created tabs.
 function makeSheet(name, values, formulas, frozenRows) {
-  const sheet = { name, values: values.map(row => row.slice()), formulas: formulas.map(row => row.slice()), frozenRows: frozenRows || 0 };
+  const sheet = {
+    name, values: values.map(row => row.slice()), formulas: formulas.map(row => row.slice()),
+    frozenRows: frozenRows || 0, widths: [120, 140, 160, 180, 200], headerFontWeights: ['bold', 'normal', 'normal', 'normal', 'normal']
+  };
   sheet.getRange = (row, col, rows, cols) => makeRange(sheet, row, col, rows, cols);
   sheet.getDataRange = () => makeRange(sheet, 1, 1,
     Math.max(1, sheet.values.length), Math.max(1, ...sheet.values.map(row => row.length)));
@@ -125,6 +128,8 @@ function makeSheet(name, values, formulas, frozenRows) {
   sheet.getLastColumn = () => Math.max(0, ...sheet.values.map(row => row.reduce((last, v, i) => v !== '' && v != null ? i + 1 : last, 0)));
   sheet.getFrozenRows = () => sheet.frozenRows;
   sheet.setFrozenRows = n => { sheet.frozenRows = n; };
+  sheet.getColumnWidth = c => sheet.widths[c - 1] || 100;
+  sheet.setColumnWidth = (c, width) => { sheet.widths[c - 1] = width; };
   sheet.getProtections = () => [];
   return sheet;
 }
@@ -134,6 +139,8 @@ function makeRange(sheet, row, col, rows, cols) {
     getNumColumns: () => cols,
     getValues: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => (sheet.values[row - 1 + r] || [])[col - 1 + c] ?? '')),
     getFormulas: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => (sheet.formulas[row - 1 + r] || [])[col - 1 + c] ?? '')),
+    getFontWeights: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => row - 1 + r === 0 ? (sheet.headerFontWeights[col - 1 + c] || 'normal') : 'normal')),
+    setFontWeights: matrix => matrix.forEach((line, r) => line.forEach((weight, c) => { if (row - 1 + r === 0) sheet.headerFontWeights[col - 1 + c] = weight; })),
     setValues: matrix => matrix.forEach((line, r) => {
       const targetRow = row - 1 + r;
       while (sheet.values.length <= targetRow) sheet.values.push([]);
@@ -175,7 +182,13 @@ const runtime = {
 };
 vm.createContext(runtime);
 vm.runInContext([extract('snapshotReportSheets_'), extract('restoreReportSheets_')].join('\n'), runtime);
-const before = runtime.snapshotReportSheets_(spreadsheet);
+const before = runtime.snapshotReportSheets_(spreadsheet, runtime.VFORGE_REPORTS, {
+  k0: [{ a: 1, b: 2, c: 3, d: 4 }], k1: [{ a: 1, b: 2 }]
+});
+sheets['Filament Report'].widths[0] = 333;
+sheets['Filament Report'].widths[1] = 444;
+sheets['Filament Report'].widths[2] = 555;
+sheets['Filament Report'].headerFontWeights = ['normal', 'bold', 'bold'];
 sheets['Filament Report'].values = [['Overwritten'], ['New data']];
 sheets['Filament Report'].formulas = [[''], ['']];
 sheets['Filament Report'].frozenRows = 0;
@@ -186,6 +199,8 @@ sheets['Sales Report'] = makeSheet('Sales Report', [['New tab']], [['']], 0);
 runtime.restoreReportSheets_(spreadsheet, before);
 assert.deepEqual(sheets['Filament Report'].values, [['Filament', 'Used'], ['PLA', 42], ['ABS', 18]]);
 assert.equal(sheets['Filament Report'].frozenRows, 1);
+assert.deepEqual(sheets['Filament Report'].widths.slice(0, 3), [120, 140, 160], 'rollback must restore widths including newly written columns');
+assert.deepEqual(sheets['Filament Report'].headerFontWeights.slice(0, 3), ['bold', 'normal', 'normal'], 'rollback must restore original header font weights');
 assert.deepEqual(sheets['Product Report'].values, [['Product', 'Formula'], ['Lamp', 84]]);
 assert.equal(sheets['Product Report'].formulas[1][1], '=SUM(40,44)');
 assert.equal(sheets['Product Report'].frozenRows, 1);
@@ -199,7 +214,7 @@ assert.match(source, /function getChangedReports_\(data\)/,
   'incremental report change detection must exist');
 assert.match(source, /function rememberReportSignatures_\(data, reports\)/,
   'successful report signatures must be persisted');
-assert.ok(doPostSource.indexOf('getChangedReports_(data)') < doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)'),
+assert.ok(doPostSource.indexOf('getChangedReports_(data)') < doPostSource.indexOf('snapshotReportSheets_(ss, changedReports, data)'),
   'changed reports must be identified before taking backups');
 assert.match(doPostSource, /changedReports\.forEach\(function\(report\)\s*\{\s*writeReport_/,
   'only changed report tabs may be rewritten');
