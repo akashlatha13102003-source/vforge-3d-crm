@@ -142,6 +142,11 @@ assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports, data)'
   'all report tabs must be snapshotted before the first report write');
 assert.match(doPostSource, /restoreReportSheets_\(ss, reportBackup, changedReports\)/,
   'a failed report write or verification must trigger rollback');
+const rollbackCallIndex = doPostSource.indexOf('restoreReportSheets_(ss, reportBackup, changedReports)');
+const rollbackFlushIndex = doPostSource.indexOf('SpreadsheetApp.flush()', rollbackCallIndex);
+const rollbackFailureCheckIndex = doPostSource.indexOf('if (rollbackError)', rollbackCallIndex);
+assert.ok(rollbackFlushIndex > rollbackCallIndex && rollbackFailureCheckIndex > rollbackFlushIndex,
+  'rollback changes must be flushed even when per-tab restoration reports failures');
 assert.ok(
   doPostSource.indexOf('protectReportSheet_(ss, report.name)') < doPostSource.indexOf('writeSyncLog_(ss, data, receipt, \'\')'),
   'report tabs must be protected before a successful Sync Log row is recorded'
