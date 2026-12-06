@@ -2026,6 +2026,7 @@ function syncGoogleSheets(silent){
     }
     function pollReceipt(){
       if(finished)return;
+      pollTimer=null;
       receiptCallbackSeen=false;
       var script=document.createElement('script');
       var separator=url.indexOf('?')>=0?'&':'?';
