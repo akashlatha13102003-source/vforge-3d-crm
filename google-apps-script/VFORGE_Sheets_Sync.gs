@@ -109,7 +109,7 @@ function doPost(e) {
 
     // Capture every report tab before the first write. Google Sheets has no
     // multi-tab transaction, so a later failure must restore earlier tabs.
-    reportBackup = snapshotReportSheets_(ss, changedReports);
+    reportBackup = snapshotReportSheets_(ss, changedReports, data);
     syncTimings.snapshotMs = Date.now() - phaseStartedAt;
     phaseStartedAt = Date.now();
 
@@ -339,7 +339,7 @@ function rememberReportSignatures_(data, reports) {
  * Snapshot report tab contents before a multi-tab sync. Missing tabs are
  * recorded so rollback can remove tabs created by the failed attempt.
  */
-function snapshotReportSheets_(ss, reports) {
+function snapshotReportSheets_(ss, reports, data) {
   var backup = {};
   (reports || VFORGE_REPORTS).forEach(function(report) {
     var sh = ss.getSheetByName(report.name);
@@ -348,13 +348,28 @@ function snapshotReportSheets_(ss, reports) {
       return;
     }
     var range = sh.getDataRange();
+    // writeReport_ may auto-resize incoming columns and change header weight.
+    // Capture those properties before the first report write so rollback can
+    // restore the presentation as well as the underlying cell contents.
+    var incomingRows = data && Array.isArray(data[report.key]) ? data[report.key] : [];
+    var incomingCols = incomingRows.length ? Object.keys(incomingRows[0]).length : 0;
+    var affectedCols = Math.max(sh.getLastColumn(), incomingCols);
+    var columnWidths = [];
+    for (var c = 1; c <= affectedCols; c++) {
+      columnWidths.push(sh.getColumnWidth(c));
+    }
+    var headerFontWeights = affectedCols
+      ? sh.getRange(1, 1, 1, affectedCols).getFontWeights()[0]
+      : [];
     backup[report.name] = {
       exists: true,
       rows: range.getNumRows(),
       cols: range.getNumColumns(),
       values: range.getValues(),
       formulas: range.getFormulas(),
-      frozenRows: sh.getFrozenRows()
+      frozenRows: sh.getFrozenRows(),
+      columnWidths: columnWidths,
+      headerFontWeights: headerFontWeights
     };
   });
   return backup;
@@ -391,6 +406,13 @@ function restoreReportSheets_(ss, backup, reports) {
       });
     }
     sh.setFrozenRows(prior.frozenRows || 0);
+    (prior.columnWidths || []).forEach(function(width, index) {
+      sh.setColumnWidth(index + 1, width);
+    });
+    if (prior.headerFontWeights && prior.headerFontWeights.length) {
+      sh.getRange(1, 1, 1, prior.headerFontWeights.length)
+        .setFontWeights([prior.headerFontWeights]);
+    }
     protectReportSheet_(ss, report.name);
   });
 }
