@@ -868,6 +868,13 @@ function productMarketingQty(productId,excludeMarketingId){
     return total+((m.productId===productId)?Math.max(0,num(m.quantity)):0);
   },0);
 }
+function productConsumedQuantity(product){
+  if(!product)return 0;
+  var produced=Math.max(0,num(product.quantityMade));
+  var demanded=productSoldQty(product.id,null)+productMarketingQty(product.id,null);
+  return Math.max(produced,demanded);
+}
+
 function productAvailableQty(productId,excludeSaleId){
   var prod=state.products.find(function(p){return p.id===productId;});
   if(!prod)return 0;
@@ -1171,7 +1178,21 @@ function vSales(){
   return '<div style="overflow-x:auto"><table><thead><tr><th class="hide-sm">Date</th><th>Customer</th><th class="hide-sm">Product</th><th class="num hide-sm">Qty</th><th class="num">Total</th><th class="num hide-sm">Profit</th><th>Payment</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 
-function supplyTotals(item){var purchases=item.purchases||[];var bought=purchases.reduce(function(t,x){return t+num(x.quantity);},0);var manualUsed=(item.usage||[]).reduce(function(t,x){return t+num(x.quantity);},0);var productUsed=(state.products||[]).reduce(function(total,p){return total+(p.consumables||[]).reduce(function(t,c){return t+(c.supplyId===item.id?num(c.quantity):0);},0);},0);var used=manualUsed+productUsed;var spend=purchases.reduce(function(t,x){return t+num(x.total);},0);var costKnown=purchases.length>0&&purchases.every(function(x){return x&&x.total!=null&&String(x.total).trim()!==''&&Number.isFinite(Number(x.total))&&Number(x.total)>=0;});return {bought:bought,used:used,left:bought-used,spend:spend,unitCost:bought?spend/bought:0,costKnown:costKnown};}
+function supplyTotals(item){
+  var purchases=item.purchases||[];
+  var bought=purchases.reduce(function(t,x){return t+num(x.quantity);},0);
+  var manualUsed=(item.usage||[]).reduce(function(t,x){return t+num(x.quantity);},0);
+  var productUsed=(state.products||[]).reduce(function(total,p){
+    var consumedQty=productConsumedQuantity(p);
+    return total+(p.consumables||[]).reduce(function(t,c){
+      return t+(c.supplyId===item.id?num(c.quantity)*consumedQty:0);
+    },0);
+  },0);
+  var used=manualUsed+productUsed;
+  var spend=purchases.reduce(function(t,x){return t+num(x.total);},0);
+  var costKnown=purchases.length>0&&purchases.every(function(x){return x&&x.total!=null&&String(x.total).trim()!==''&&Number.isFinite(Number(x.total))&&Number(x.total)>=0;});
+  return {bought:bought,used:used,left:bought-used,spend:spend,unitCost:bought?spend/bought:0,costKnown:costKnown};
+}
 function vSupplies(){
  var items=state.supplies.slice().sort(byName);
  if(!items.length)return empty('No supplies tracked yet','Track glue, keychains, packaging boxes, covers, labels, tape and other non-filament stock.','buy-supply','Log first purchase');
@@ -1725,17 +1746,28 @@ function openProduct(id){
     if(!name)return fail(form,'Add a product name.');
     syncConsumables();
     var selectedConsumables=consumableLines.filter(function(c){return c.supplyId&&num(c.quantity)>0;}).map(function(c){var item=state.supplies.find(function(x){return x.id===c.supplyId;});return {supplyId:c.supplyId,name:item?item.name:'',unit:item?item.unit||'pcs':'pcs',quantity:num(c.quantity)};});
+    var plannedMadeQty=Math.max(0,Math.floor(num(ctl(form,'made').value)));
+    var plannedSoldQty=p?productSoldQty(p.id,null):0;
+    var plannedMarketedQty=p?productMarketingQty(p.id,null):0;
+    var plannedConsumedQty=Math.max(plannedMadeQty,plannedSoldQty+plannedMarketedQty);
     var requestedBySupply={};selectedConsumables.forEach(function(c){requestedBySupply[c.supplyId]=(requestedBySupply[c.supplyId]||0)+c.quantity;});
-    for(var supplyId in requestedBySupply){var supply=state.supplies.find(function(x){return x.id===supplyId;});if(!supply)return fail(form,'A selected consumable is no longer available. Refresh and try again.');var previous=p?(p.consumables||[]).reduce(function(t,c){return t+(c.supplyId===supplyId?num(c.quantity):0);},0):0;var available=supplyTotals(supply).left+previous;if(requestedBySupply[supplyId]>available+0.000001)return fail(form,'Not enough '+supply.name+': '+available+' '+(supply.unit||'pcs')+' available. Reduce the quantity or log a purchase.');}
+    for(var supplyId in requestedBySupply){
+      var supply=state.supplies.find(function(x){return x.id===supplyId;});
+      if(!supply)return fail(form,'A selected consumable is no longer available. Refresh and try again.');
+      var previous=p?(p.consumables||[]).reduce(function(t,c){return t+(c.supplyId===supplyId?num(c.quantity)*productConsumedQuantity(p):0);},0):0;
+      var available=supplyTotals(supply).left+previous;
+      var required=requestedBySupply[supplyId]*plannedConsumedQty;
+      if(required>available+0.000001)return fail(form,'Not enough '+supply.name+': '+available+' '+(supply.unit||'pcs')+' available for '+plannedConsumedQty+' piece(s). Reduce the quantity or log a purchase.');
+    }
     if(consumableLines.some(function(c){return (c.supplyId&&!(num(c.quantity)>0))||(!c.supplyId&&String(c.quantity||'').trim()!=='' );}))return fail(form,'For each consumable row, choose an item and enter a quantity above zero, or remove the empty row.');
     var used=lines.filter(function(l){return l.key&&num(l.grams)>0;}).map(function(l){return {key:l.key,name:l.name,grams:num(l.grams)};});
     /* Recipe grams are optional for legacy or not-yet-weighed products. */
     var pid=ctl(form,'printer').value,hrs=hoursVal();
-    var madeQty=Math.max(0,Math.floor(num(ctl(form,'made').value)));
+    var madeQty=plannedMadeQty;
     var statsNow=getStats();
-    var soldQty=p?productSoldQty(p.id,null):0;
+    var soldQty=plannedSoldQty;
     var existingMade=p?Math.max(0,num(p.quantityMade)):0;
-    var marketedQty=p?productMarketingQty(p.id,null):0;
+    var marketedQty=plannedMarketedQty;
     var existingConsumedQty=Math.max(existingMade,soldQty+marketedQty);
     var recipeError=productRecipeChangeError(p,used);
     if(recipeError)return fail(form,recipeError);
