@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productAvailableQty', 'productProductionStockError',
+  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productAvailableQty', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -38,6 +38,19 @@ const context = {
 };
 vm.createContext(context);
 vm.runInContext(declarations, context);
+
+test('produced product recipe edits cannot rewrite historical filament consumption', () => {
+  const product = { quantityMade: 5, lines: [{ key: 'pla|black', grams: 20 }] };
+  assert.equal(context.productRecipeChangeError(product, [{ key: 'pla|black', grams: 20 }]), '',
+    'unchanged recipes remain editable alongside product metadata');
+  assert.match(context.productRecipeChangeError(product, [
+    { key: 'pla|black', grams: 10 }, { key: 'petg|white', grams: 5 }
+  ]), /would rewrite historical stock usage/,
+  'changing recipe quantities or filament identity must be blocked after production');
+  assert.equal(context.productRecipeChangeError({ quantityMade: 0, lines: [] }, [
+    { key: 'petg|white', grams: 5 }
+  ]), '', 'recipes can still be changed before any pieces are recorded as made');
+});
 
 function approx(actual, expected, label) {
   assert.ok(Math.abs(actual - expected) < 0.001, label + ': expected ' + expected + ', got ' + actual);
