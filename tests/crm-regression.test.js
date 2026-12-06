@@ -372,7 +372,8 @@ test('backup validator is read-only and checks all exported collections', () => 
   assert.match(source, /data-backup-preview/);
   const legacy = { filaments: [] };
   context.normalizeBackupForValidation(legacy);
-  assert.deepEqual(legacy.marketing, [], 'legacy backups with no Marketing field receive an empty collection');
+  assert.equal(Array.isArray(legacy.marketing), true, 'legacy backups with no Marketing field receive an empty collection');
+  assert.equal(legacy.marketing.length, 0, 'legacy Marketing collection starts empty');
   const malformed = { marketing: { unexpected: true } };
   context.normalizeBackupForValidation(malformed);
   assert.deepEqual(malformed.marketing, { unexpected: true },
