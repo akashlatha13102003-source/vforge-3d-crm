@@ -108,7 +108,22 @@ test('produced product recipe edits cannot rewrite historical filament consumpti
   'changing recipe quantities or filament identity must be blocked after production');
   assert.equal(context.productRecipeChangeError({ quantityMade: 0, lines: [] }, [
     { key: 'petg|white', grams: 5 }
-  ]), '', 'recipes can still be changed before any pieces are recorded as made');
+  ]), '', 'recipes can still be changed before any production or demand exists');
+  context.state = {
+    sales: [{ id: 's1', productId: 'p2', qty: 3 }],
+    marketing: [],
+    products: [{ id: 'p2', quantityMade: 0, lines: [{ key: 'pla|black', grams: 20 }] }]
+  };
+  assert.match(context.productRecipeChangeError(context.state.products[0], [
+    { key: 'petg|white', grams: 5 }
+  ]), /recorded production, sales or Marketing usage/,
+  'a sale made before production is logged must also preserve its original recipe');
+  context.state.sales = [];
+  context.state.marketing = [{ id: 'm1', productId: 'p2', quantity: 2 }];
+  assert.match(context.productRecipeChangeError(context.state.products[0], [
+    { key: 'petg|white', grams: 5 }
+  ]), /recorded production, sales or Marketing usage/,
+  'Marketing usage must also preserve the recipe when production count is zero');
 });
 
 test('reducing recorded production cannot silently refund consumed stock', () => {
