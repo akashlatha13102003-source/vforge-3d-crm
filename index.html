@@ -819,7 +819,7 @@ function productProductionQuantityChangeError(product,quantity){
 }
 
 function productRecipeChangeError(product,lines){
-  if(!product||Math.max(0,num(product.quantityMade))<=0)return '';
+  if(!product||productConsumedQuantity(product)<=0)return '';
   function totals(items){
     var map=new Map();
     (items||[]).forEach(function(line){
@@ -837,7 +837,7 @@ function productRecipeChangeError(product,lines){
     if(Math.abs((before.get(key)||0)-(after.get(key)||0))>0.000001)changed=true;
   });
   return changed
-    ?'This product already has '+Math.max(0,num(product.quantityMade))+' piece(s) recorded as made. Changing its filament recipe would rewrite historical stock usage. Keep the existing recipe or create a separate product for the new recipe.'
+    ?'This product already has recorded production, sales or Marketing usage. Changing its filament recipe would rewrite historical stock usage. Keep the existing recipe or create a separate product for the new recipe.'
     :'';
 }
 
