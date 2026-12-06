@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productRecipeChangeError', 'productProductionStockError',
+  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -50,6 +50,23 @@ test('produced product recipe edits cannot rewrite historical filament consumpti
   assert.equal(context.productRecipeChangeError({ quantityMade: 0, lines: [] }, [
     { key: 'petg|white', grams: 5 }
   ]), '', 'recipes can still be changed before any pieces are recorded as made');
+});
+
+test('reducing recorded production cannot silently refund consumed stock', () => {
+  context.state = {
+    sales: [{ id: 's1', productId: 'p1', qty: 2 }],
+    marketing: [{ id: 'm1', productId: 'p1', quantity: 1 }],
+    products: [{ id: 'p1', quantityMade: 10, consumables: [] }],
+    filaments: [], supplies: [], printers: [], wastage: [],
+    settings: { powerRate: 10.5 }
+  };
+  assert.match(context.productProductionQuantityChangeError(context.state.products[0], 8),
+    /would restore filament and consumable stock/,
+    'lowering recorded production below prior consumption must be blocked');
+  assert.equal(context.productProductionQuantityChangeError(context.state.products[0], 3), '',
+    'lowering the production count is safe when sales and Marketing already account for the same consumed quantity');
+  assert.equal(context.productProductionQuantityChangeError(null, 0), '',
+    'new products have no prior production to reverse');
 });
 
 function approx(actual, expected, label) {
