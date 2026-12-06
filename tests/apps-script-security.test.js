@@ -214,7 +214,7 @@ assert.match(source, /function getChangedReports_\(data\)/,
   'incremental report change detection must exist');
 assert.match(source, /function rememberReportSignatures_\(data, reports\)/,
   'successful report signatures must be persisted');
-assert.ok(doPostSource.indexOf('getChangedReports_(data)') < doPostSource.indexOf('snapshotReportSheets_(ss, changedReports)'),
+assert.ok(doPostSource.indexOf('getChangedReports_(data)') < doPostSource.indexOf('snapshotReportSheets_(ss, changedReports, data)'),
   'changed reports must be identified before taking backups');
 assert.match(doPostSource, /changedReports\.forEach\(function\(report\)\s*\{\s*writeReport_/,
   'only changed report tabs may be rewritten');
