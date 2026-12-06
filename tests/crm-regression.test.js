@@ -436,7 +436,7 @@ test('Filament search query survives cloud refresh re-renders until cleared or c
 test('Google Sheets receipt IDs use secure unpredictable nonces and accept legacy in-flight IDs', () => {
   assert.match(source, /window\.crypto\.getRandomValues\(randomBytes\)/);
   assert.match(source, /var randomBytes=new Uint8Array\(16\)/);
-  assert.match(source, /var requestId='vforge_'\+Date\.now\(\)\.toString\(36\)\+'_\+nonce/);
+  assert.match(source, /var requestId='vforge_'\+Date\.now\(\)\.toString\(36\)\+'_\'\+nonce/);
   assert.match(sheetsScript, /\(\?:\[a-z0-9\]\{1,16\}\|\[a-f0-9\]\{32\}\)/);
 });
 
