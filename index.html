@@ -2010,6 +2010,28 @@ function sheetsPayload(){
     consumables:reportConsumables()
   });
 }
+function validateBackupStructure(data){
+  var groups=['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing'];
+  var errors=[],warnings=[],counts={};
+  if(!data||typeof data!=='object'||Array.isArray(data))return {groups:groups,errors:['Backup must contain a JSON object.'],warnings:warnings,counts:counts};
+  if(data.schemaVersion!==2)warnings.push('Schema version is '+(data.schemaVersion==null?'missing':String(data.schemaVersion))+'; this CRM currently exports version 2.');
+  groups.forEach(function(k){
+    if(!Array.isArray(data[k])){errors.push(k+' must be an array.');return;}
+    counts[k]=data[k].length;
+    var ids={},dupes=0;
+    data[k].forEach(function(row,index){
+      if(!row||typeof row!=='object'||Array.isArray(row)){errors.push(k+' record '+(index+1)+' must be an object.');return;}
+      if(typeof row.id!=='string'||!row.id.trim()){errors.push(k+' record '+(index+1)+' must have a non-empty string ID.');return;}
+      if(ids[row.id])dupes++;
+      ids[row.id]=true;
+    });
+    if(dupes)warnings.push(k+' has '+dupes+' duplicate record ID(s).');
+  });
+  if(!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings))errors.push('settings must be an object.');
+  else counts.settings=Object.keys(data.settings).length+' settings';
+  return {groups:groups,errors:errors,warnings:warnings,counts:counts};
+}
+
 function normalizeBackupForValidation(data){
   // Older schema-v2 exports predate Marketing. Only a missing property is
   // compatible; a present but malformed value must remain visible to validation.
@@ -2287,25 +2309,9 @@ function openSettings(){
         file.text().then(function(raw){
           var data;
           try{data=JSON.parse(raw);}catch(err){toast('Invalid JSON file. No data was changed.',true);return;}
-          var groups=['filaments','printers','products','customers','sales','wastage','transfers','supplies','marketing'];
-          var errors=[],warnings=[],counts={};
           if(!data||typeof data!=='object'||Array.isArray(data)){toast('Backup must contain a JSON object. No data was changed.',true);return;}
           data=normalizeBackupForValidation(data);
-          if(data.schemaVersion!==2)warnings.push('Schema version is '+esc(data.schemaVersion==null?'missing':data.schemaVersion)+'; this CRM currently exports version 2.');
-          groups.forEach(function(k){
-            if(!Array.isArray(data[k]))errors.push(k+' must be an array.');
-            else{
-              counts[k]=data[k].length;
-              var ids={},dupes=0;
-              data[k].forEach(function(row){
-                if(!row||typeof row!=='object'||Array.isArray(row)){errors.push(k+' contains a record that is not an object.');return;}
-                if(row.id!=null){var id=String(row.id);if(ids[id])dupes++;ids[id]=true;}
-              });
-              if(dupes)warnings.push(k+' has '+dupes+' duplicate record ID(s).');
-            }
-          });
-          if(!data.settings||typeof data.settings!=='object'||Array.isArray(data.settings))errors.push('settings must be an object.');
-          else counts.settings=Object.keys(data.settings).length+' settings';
+          var validation=validateBackupStructure(data),groups=validation.groups,errors=validation.errors,warnings=validation.warnings,counts=validation.counts;
           var summary=groups.map(function(k){return '<tr><td>'+esc(k)+'</td><td style="text-align:right">'+(counts[k]==null?'—':counts[k])+'</td></tr>';}).join('');
           summary+='<tr><td>settings</td><td style="text-align:right">'+esc(counts.settings==null?'—':counts.settings)+'</td></tr>';
           var html='<div class="part"><h3>'+esc(file.name)+'</h3><p class="hint">File size: '+(file.size/1024).toFixed(1)+' KB'+(data.exportedAt?' · Exported: '+esc(data.exportedAt):'')+'</p><p><strong>'+(errors.length?'Validation failed':warnings.length?'Structure looks readable; review warnings':'Structure looks valid')+'</strong></p><table class="data-table"><thead><tr><th>Data group</th><th style="text-align:right">Count</th></tr></thead><tbody>'+summary+'</tbody></table>';

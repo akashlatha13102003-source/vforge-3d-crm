@@ -42,6 +42,9 @@ Audit snapshot: 2026-12-06.
 
 - **Browser-local mode is not multi-tab transactional.** `makeLocalBackend()` loads complete collection arrays into each tab's memory and writes the whole array back to `localStorage`. There is no cross-tab revision check or storage-event reconciliation in this adapter. Two tabs with stale snapshots can overwrite one another's collection changes. Treat local mode as single-tab only until it is moved to a transactional store or given a verified cross-tab locking/version strategy.
 - The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
+## Backup validation
+
+- **Backup records without stable IDs were previously accepted by the read-only preview.** Draft PR #123 requires every record in each exported collection to have a non-empty string ID and keeps duplicate IDs as explicit warnings. The preview remains read-only; no restore/import path is introduced. CI passed.
 ## Google Sheets hardening status
 
 - Draft PRs #111–#113 address receipt commit ordering, best-effort receipt cleanup, and archive protection after partial failures.

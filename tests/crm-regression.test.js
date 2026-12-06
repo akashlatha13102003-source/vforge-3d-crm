@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'normalizeBackupForValidation', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
+  'normalizeBackupForValidation', 'validateBackupStructure', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -427,6 +427,32 @@ test('workspace rollout runbook requires staging and coordinated app/database cu
   assert.match(runbook, /No production database migration has been applied by this runbook/);
 });
 
+test('backup structure validation rejects missing and empty record IDs', () => {
+  const backup = {
+    schemaVersion: 2,
+    filaments: [{ id: 'f1' }, { id: '' }, { name: 'missing id' }],
+    printers: [], products: [], customers: [], sales: [], wastage: [],
+    transfers: [], supplies: [], marketing: [], settings: {}
+  };
+  const result = context.validateBackupStructure(backup);
+  assert.equal(result.errors.length, 2, 'each record without a non-empty string ID must be an error');
+  assert.ok(result.errors.some(x => /filaments record 2 must have a non-empty string ID/.test(x)));
+  assert.ok(result.errors.some(x => /filaments record 3 must have a non-empty string ID/.test(x)));
+  assert.equal(result.counts.filaments, 3);
+});
+
+test('backup structure validation warns about duplicate IDs without hiding the issue', () => {
+  const backup = {
+    schemaVersion: 2,
+    filaments: [{ id: 'f1' }, { id: 'f1' }],
+    printers: [], products: [], customers: [], sales: [], wastage: [],
+    transfers: [], supplies: [], marketing: [], settings: {}
+  };
+  const result = context.validateBackupStructure(backup);
+  assert.equal(result.errors.length, 0);
+  assert.ok(result.warnings.some(x => /filaments has 1 duplicate record ID/.test(x)));
+});
+
 test('backup validator is read-only and checks all exported collections', () => {
   assert.match(source, /data-backup-preview/);
   const legacy = { filaments: [] };
@@ -437,7 +463,9 @@ test('backup validator is read-only and checks all exported collections', () => 
   context.normalizeBackupForValidation(malformed);
   assert.deepEqual(malformed.marketing, { unexpected: true },
     'a present but malformed Marketing value must remain visible for validation rather than being discarded');
-  assert.match(source, /if\(!Array\.isArray\(data\[k\]\)\)errors\.push\(k\+' must be an array\.'\)/);
+  assert.match(source, /function validateBackupStructure\(data\)/);
+  assert.match(source, /typeof row\.id!=='string'\|\|!row\.id\.trim\(\)/);
+  assert.match(source, /if\(!Array\.isArray\(data\[k\]\)\)\{errors\.push\(k\+' must be an array\.'\);return;\}/);
   assert.match(source, /JSON\.parse\(raw\)/);
   assert.match(source, /schemaVersion/);
   for (const key of ['filaments','printers','products','customers','sales','wastage','transfers','settings']) {
