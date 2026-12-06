@@ -37,6 +37,9 @@ Audit snapshot: 2026-12-06.
 
 ## Additional concurrency risks
 
+- **Supabase refresh-token rotation could race inside one CRM tab.** Multiple collection subscriptions may receive 401 responses together and independently refresh the same rotating token. Draft PR #122 adds an in-page single-flight refresh promise, resets it on success/failure, and adds concurrency regression tests. CI passed. This does not coordinate refreshes across separate browser tabs; cross-tab session coordination remains a separate review item.
+
+
 - **Browser-local mode is not multi-tab transactional.** `makeLocalBackend()` loads complete collection arrays into each tab's memory and writes the whole array back to `localStorage`. There is no cross-tab revision check or storage-event reconciliation in this adapter. Two tabs with stale snapshots can overwrite one another's collection changes. Treat local mode as single-tab only until it is moved to a transactional store or given a verified cross-tab locking/version strategy.
 - The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
 ## Google Sheets hardening status

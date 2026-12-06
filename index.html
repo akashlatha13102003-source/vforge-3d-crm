@@ -389,15 +389,24 @@ function cloudAuth(mode,email,password){
     return {user:session.user||user,access_token:session.access_token,refresh_token:session.refresh_token};
   });
 }
+var cloudRefreshPromise=null;
 function cloudRefresh(){
+  if(cloudRefreshPromise)return cloudRefreshPromise;
   var c=getCloudConfig(),rt=c.refreshToken;
   if(!rt)return Promise.reject(new Error('No saved cloud session. Please connect again.'));
-  return authFetch('/auth/v1/token?grant_type=refresh_token',{refresh_token:rt}).then(function(data){
+  cloudRefreshPromise=authFetch('/auth/v1/token?grant_type=refresh_token',{refresh_token:rt}).then(function(data){
     if(!data||!data.access_token)throw new Error('Supabase did not return a refreshed session.');
     cloudSession={access_token:data.access_token,refresh_token:data.refresh_token,user:data.user};
     var cfg=getCloudConfig();cfg.refreshToken=data.refresh_token;cfg.userId=data.user&&data.user.id;setCloudConfig(cfg);
     return cloudSession;
+  }).then(function(session){
+    cloudRefreshPromise=null;
+    return session;
+  },function(error){
+    cloudRefreshPromise=null;
+    throw error;
   });
+  return cloudRefreshPromise;
 }
 function makeUnavailableBackend(message){
   var reason='Cloud connection failed. '+(message||'Please reconnect to the company database.')+
