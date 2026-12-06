@@ -190,12 +190,18 @@ function makeRange(sheet, row, col, rows, cols) {
     getFormulas: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => (sheet.formulas[row - 1 + r] || [])[col - 1 + c] ?? '')),
     getFontWeights: () => Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_, c) => row - 1 + r === 0 ? (sheet.headerFontWeights[col - 1 + c] || 'normal') : 'normal')),
     setFontWeights: matrix => matrix.forEach((line, r) => line.forEach((weight, c) => { if (row - 1 + r === 0) sheet.headerFontWeights[col - 1 + c] = weight; })),
-    setValues: matrix => matrix.forEach((line, r) => {
+    setValues: matrix => {
+      if (sheet.failNextSetValues) {
+        sheet.failNextSetValues = false;
+        throw new Error('simulated setValues failure');
+      }
+      matrix.forEach((line, r) => {
       const targetRow = row - 1 + r;
       while (sheet.values.length <= targetRow) sheet.values.push([]);
       while (sheet.formulas.length <= targetRow) sheet.formulas.push([]);
       line.forEach((value, c) => { sheet.values[targetRow][col - 1 + c] = value; });
-    }),
+      });
+    },
     clearContent: () => {
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const rr = row - 1 + r, cc = col - 1 + c;
@@ -254,6 +260,35 @@ assert.deepEqual(sheets['Product Report'].values, [['Product', 'Formula'], ['Lam
 assert.equal(sheets['Product Report'].formulas[1][1], '=SUM(40,44)');
 assert.equal(sheets['Product Report'].frozenRows, 1);
 assert.equal(spreadsheet.getSheetByName('Sales Report'), null, 'rollback must remove a report tab created during the failed write');
+
+// A failure restoring one tab must not prevent later tabs from being restored.
+const partialSheets = {
+  'Filament Report': makeSheet('Filament Report', [['Old filament'], ['PLA']], [[''], ['']], 1),
+  'Product Report': makeSheet('Product Report', [['Old product'], ['Lamp']], [[''], ['']], 1)
+};
+const partialSpreadsheet = {
+  getSheetByName: name => partialSheets[name] || null,
+  insertSheet: name => (partialSheets[name] = makeSheet(name, [['']], [['']], 0)),
+  deleteSheet: sheet => { delete partialSheets[sheet.name]; }
+};
+const partialReports = [
+  { name: 'Filament Report', key: 'filament' },
+  { name: 'Product Report', key: 'products' }
+];
+const partialBackup = runtime.snapshotReportSheets_(partialSpreadsheet, partialReports, {
+  filament: [{ a: 1, b: 2 }], products: [{ a: 1, b: 2 }]
+});
+partialSheets['Filament Report'].values = [['Damaged filament']];
+partialSheets['Product Report'].values = [['Damaged product']];
+partialSheets['Product Report'].formulas = [['']];
+partialSheets['Filament Report'].failNextSetValues = true;
+assert.throws(
+  () => runtime.restoreReportSheets_(partialSpreadsheet, partialBackup, partialReports),
+  /Rollback failed for 1 report tab\(s\): Filament Report: simulated setValues failure/,
+  'rollback should report the failed tab after attempting every report'
+);
+assert.deepEqual(partialSheets['Product Report'].values, [['Old product'], ['Lamp']],
+  'a failed restoration on one tab must not block restoration of subsequent tabs');
 
 process.stdout.write('PASS Apps Script endpoint requires configured token before spreadsheet access\n');
 process.stdout.write('PASS formula-like strings are neutralized while numeric values remain numeric\n');
