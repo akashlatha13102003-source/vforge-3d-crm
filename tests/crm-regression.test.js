@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'normalizeBackupForValidation', 'validateBackupStructure', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
+  'normalizeBackupForValidation', 'validateBackupStructure', 'productDeletionError', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -96,6 +96,31 @@ test('failed Supabase session refresh clears the single-flight guard for retry',
   assert.equal(cloudContext.cloudRefreshPromise, null,
     'a rejected refresh must not leave a permanently pending guard');
   assert.equal(calls, 1);
+});
+
+test('products with production, sales, Marketing, or transfer history cannot be deleted', () => {
+  const product = { id: 'p1', quantityMade: 0 };
+  context.state = {
+    sales: [], marketing: [], transfers: [],
+    products: [product]
+  };
+  assert.equal(context.productDeletionError(product), '',
+    'an unused product with no references may be deleted');
+  product.quantityMade = 4;
+  assert.match(context.productDeletionError(product), /recorded production/,
+    'recorded production must preserve the product history');
+  product.quantityMade = 0;
+  context.state.sales = [{ id: 's1', productId: 'p1', qty: 2 }];
+  assert.match(context.productDeletionError(product), /sales, Marketing, or branch transfers/,
+    'sales must preserve the product identity');
+  context.state.sales = [];
+  context.state.marketing = [{ id: 'm1', productId: 'p1', quantity: 1 }];
+  assert.match(context.productDeletionError(product), /sales, Marketing, or branch transfers/,
+    'Marketing entries must preserve the product identity');
+  context.state.marketing = [];
+  context.state.transfers = [{ id: 't1', productId: 'p1', quantity: 1 }];
+  assert.match(context.productDeletionError(product), /sales, Marketing, or branch transfers/,
+    'branch transfers must preserve the product identity');
 });
 
 test('produced product recipe edits cannot rewrite historical filament consumption', () => {
