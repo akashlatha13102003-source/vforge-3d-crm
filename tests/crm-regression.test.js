@@ -442,7 +442,7 @@ test('Google Sheets receipt IDs use secure unpredictable nonces and accept legac
 
 test('public Google Sheets receipts do not expose detailed server error traces', () => {
   assert.match(sheetsScript, /error: 'Sync failed\. Open the Google Sheets Sync Log for details\.'/);
-  assert.match(sheetsScript, /Logger\.log\('VFORGE SYNC FAILED: '\+message\)/);
+  assert.match(sheetsScript, /Logger\.log\('VFORGE SYNC FAILED: ' \+ message\)/);
   assert.match(sheetsScript, /writeSyncLog_\(ss, data \|\| \{\}, failureReceipt, message\)/);
 });
 
