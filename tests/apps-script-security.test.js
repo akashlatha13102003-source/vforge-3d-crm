@@ -28,30 +28,42 @@ assert.equal(context.isValidRequestId_('missing-prefix_123'), false);
 assert.equal(context.isValidRequestId_('vforge_bad id_123'), false);
 assert.equal(context.isValidRequestId_('vforge_mih8abc_' + 'a'.repeat(65)), false);
 
-// A malformed receipt index must be recoverable from valid receipt property
-// names, and malformed/duplicate entries in an otherwise valid index ignored.
-const receiptProperties = {
-  values: {
-    VFORGE_RECEIPT_KEYS: '{bad json',
-    'VFORGE_RECEIPT_vforge_mih8abc_12345678': '{"ok":true}',
-    'VFORGE_RECEIPT_vforge_mih8abc_12345679': '{"ok":false}',
-    'VFORGE_RECEIPT_not-a-request-id': '{}'
-  },
+// Receipt retention uses independent keys rather than a shared index, so
+// concurrent writers cannot overwrite one another's index updates.
+const receiptStore = {
+  values: {},
   getProperty(key) { return this.values[key] || null; },
-  getKeys() { return Object.keys(this.values); }
+  getKeys() { return Object.keys(this.values); },
+  setProperty(key, value) { this.values[key] = value; },
+  deleteProperty(key) { delete this.values[key]; }
 };
-context.readReceiptKeys_ = vm.runInContext('(' + extract('readReceiptKeys_') + ')', context);
-assert.deepEqual(
-  Array.from(context.readReceiptKeys_(receiptProperties)).sort(),
-  ['vforge_mih8abc_12345678', 'vforge_mih8abc_12345679'].sort()
-);
-receiptProperties.values.VFORGE_RECEIPT_KEYS = JSON.stringify([
-  'vforge_mih8abc_12345678', 'bad-id', 'vforge_mih8abc_12345678'
-]);
-assert.deepEqual(
-  Array.from(context.readReceiptKeys_(receiptProperties)),
-  ['vforge_mih8abc_12345678']
-);
+const receiptRuntime = {
+  PropertiesService: { getScriptProperties: () => receiptStore },
+  isValidRequestId_: context.isValidRequestId_
+};
+vm.createContext(receiptRuntime);
+vm.runInContext(extract('cleanupReceiptProperties_'), receiptRuntime);
+vm.runInContext(extract('storeReceipt_'), receiptRuntime);
+receiptStore.setProperty('VFORGE_RECEIPT_KEYS', 'legacy index');
+for (let i = 0; i < 102; i++) {
+  const id = 'vforge_mih8abc_' + String(i).padStart(8, '0');
+  receiptRuntime.storeReceipt_(id, {
+    ok: true,
+    syncedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString()
+  });
+}
+const retainedReceiptIds = receiptStore.getKeys()
+  .filter(key => key.indexOf('VFORGE_RECEIPT_') === 0 && key !== 'VFORGE_RECEIPT_KEYS')
+  .sort();
+assert.equal(retainedReceiptIds.length, 100, 'receipt retention must cap storage at 100 independent keys');
+assert.equal(receiptStore.getProperty('VFORGE_RECEIPT_vforge_mih8abc_00000000'), null,
+  'the oldest receipt must be pruned');
+assert.notEqual(receiptStore.getProperty('VFORGE_RECEIPT_vforge_mih8abc_00000101'), null,
+  'the newest receipt must be retained');
+assert.equal(receiptStore.getProperty('VFORGE_RECEIPT_KEYS'), null,
+  'legacy shared receipt index must be removed');
+assert.equal(receiptRuntime.storeReceipt_('invalid-id', { ok: true }), undefined,
+  'invalid request IDs must not create receipt properties');
 
 assert.equal(context.constantTimeEquals_('secret', 'secret'), true);
 assert.equal(context.constantTimeEquals_('secret', 'secreu'), false);
