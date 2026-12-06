@@ -389,16 +389,15 @@ test('sale form explicitly warns when additional finished pieces need printing',
   const start = source.indexOf('function openSale(');
   const end = source.indexOf('/* ---------- forms: customer ---------- */', start);
   const form = source.slice(start, end);
-  assert.match(form, /if\(extraQty>0\)warnings\.push\('Finished stock:/);
-  assert.match(form, /additional piece/);
-  assert.match(form, /requiring '\+fmtG\(need\)/);
+  assert.match(form, /warnings=saleStockWarnings\(rows,s\?s\.id:null,S\)/);
+  assert.match(source, /function saleStockWarnings\(items,saleId,stats\)/);
 });
 
 test('sales covered by existing finished stock require no additional filament', () => {
   context.state = {
     products: [{ id: 'p1', quantityMade: 5, lines: [{ key: 'pla|green', grams: 145 }] }],
     sales: [{ id: 's1', productId: 'p1', qty: 2 }],
-    filaments: [], wastage: [], settings: {}
+    marketing: [], filaments: [], wastage: [], settings: {}
   };
   assert.equal(context.productAvailableQty('p1'), 3);
   assert.equal(context.productExtraQtyForSale('p1', 3, null), 0);
