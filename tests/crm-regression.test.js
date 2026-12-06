@@ -54,8 +54,8 @@ test('produced product recipe edits cannot rewrite historical filament consumpti
 
 test('reducing recorded production cannot silently refund consumed stock', () => {
   context.state = {
-    sales: [{ id: 's1', productId: 'p1', qty: 10 }],
-    marketing: [{ id: 'm1', productId: 'p1', quantity: 2 }],
+    sales: [{ id: 's1', productId: 'p1', qty: 2 }],
+    marketing: [{ id: 'm1', productId: 'p1', quantity: 1 }],
     products: [{ id: 'p1', quantityMade: 10, consumables: [] }],
     filaments: [], supplies: [], printers: [], wastage: [],
     settings: { powerRate: 10.5 }
@@ -63,6 +63,8 @@ test('reducing recorded production cannot silently refund consumed stock', () =>
   assert.match(context.productProductionQuantityChangeError(context.state.products[0], 8),
     /would restore filament and consumable stock/,
     'lowering recorded production below prior consumption must be blocked');
+  context.state.sales[0].qty = 10;
+  context.state.marketing[0].quantity = 2;
   assert.equal(context.productProductionQuantityChangeError(context.state.products[0], 3), '',
     'lowering the production count is safe when sales and Marketing already account for the same consumed quantity');
   assert.equal(context.productProductionQuantityChangeError(null, 0), '',
