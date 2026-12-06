@@ -83,7 +83,8 @@ const signatureContext = {
   PropertiesService: {
     getScriptProperties: () => ({
       getProperty: key => Object.prototype.hasOwnProperty.call(signatureStore, key) ? signatureStore[key] : null,
-      setProperty: (key, value) => { signatureStore[key] = value; }
+      setProperty: (key, value) => { signatureStore[key] = value; },
+      deleteProperty: key => { delete signatureStore[key]; }
     })
   },
   reportSignature_: rows => 'sig:' + JSON.stringify(rows),
@@ -107,6 +108,17 @@ assert.throws(() => signatureContext.rememberReportSignatures_({
 }, signatureContext.VFORGE_REPORTS), /simulated property write failure/);
 assert.equal(signatureStore.VFORGE_REPORT_SIGNATURES, beforeFailedCheckpoint,
   'failed atomic checkpoint must leave the previous complete signature map intact');
+const checkpointProps = {
+  setProperty(key, value) { signatureStore[key] = value; },
+  deleteProperty(key) { delete signatureStore[key]; }
+};
+vm.runInContext(extract('restoreReportSignatureCheckpoint_'), signatureContext);
+signatureContext.restoreReportSignatureCheckpoint_(checkpointProps, beforeFailedCheckpoint);
+assert.equal(signatureStore.VFORGE_REPORT_SIGNATURES, beforeFailedCheckpoint,
+  'failed sync rollback must restore the previous signature checkpoint');
+signatureContext.restoreReportSignatureCheckpoint_(checkpointProps, null);
+assert.equal(Object.prototype.hasOwnProperty.call(signatureStore, 'VFORGE_REPORT_SIGNATURES'), false,
+  'rollback must remove a checkpoint that did not exist before the sync');
 
 assert.throws(() => context.requireSyncToken_('wrong'), /Unauthorized/);
 assert.doesNotThrow(() => context.requireSyncToken_(configuredToken));
