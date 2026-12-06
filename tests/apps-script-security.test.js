@@ -28,6 +28,43 @@ assert.equal(context.isValidRequestId_('missing-prefix_123'), false);
 assert.equal(context.isValidRequestId_('vforge_bad id_123'), false);
 assert.equal(context.isValidRequestId_('vforge_mih8abc_' + 'a'.repeat(65)), false);
 
+// Receipt retention uses independent keys rather than a shared index, so
+// concurrent writers cannot overwrite one another's index updates.
+const receiptStore = {
+  values: {},
+  getProperty(key) { return this.values[key] || null; },
+  getKeys() { return Object.keys(this.values); },
+  setProperty(key, value) { this.values[key] = value; },
+  deleteProperty(key) { delete this.values[key]; }
+};
+const receiptRuntime = {
+  PropertiesService: { getScriptProperties: () => receiptStore },
+  isValidRequestId_: context.isValidRequestId_
+};
+vm.createContext(receiptRuntime);
+vm.runInContext(extract('cleanupReceiptProperties_'), receiptRuntime);
+vm.runInContext(extract('storeReceipt_'), receiptRuntime);
+receiptStore.setProperty('VFORGE_RECEIPT_KEYS', 'legacy index');
+for (let i = 0; i < 102; i++) {
+  const id = 'vforge_mih8abc_' + String(i).padStart(8, '0');
+  receiptRuntime.storeReceipt_(id, {
+    ok: true,
+    syncedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString()
+  });
+}
+const retainedReceiptIds = receiptStore.getKeys()
+  .filter(key => key.indexOf('VFORGE_RECEIPT_') === 0 && key !== 'VFORGE_RECEIPT_KEYS')
+  .sort();
+assert.equal(retainedReceiptIds.length, 100, 'receipt retention must cap storage at 100 independent keys');
+assert.equal(receiptStore.getProperty('VFORGE_RECEIPT_vforge_mih8abc_00000000'), null,
+  'the oldest receipt must be pruned');
+assert.notEqual(receiptStore.getProperty('VFORGE_RECEIPT_vforge_mih8abc_00000101'), null,
+  'the newest receipt must be retained');
+assert.equal(receiptStore.getProperty('VFORGE_RECEIPT_KEYS'), null,
+  'legacy shared receipt index must be removed');
+assert.equal(receiptRuntime.storeReceipt_('invalid-id', { ok: true }), undefined,
+  'invalid request IDs must not create receipt properties');
+
 assert.equal(context.constantTimeEquals_('secret', 'secret'), true);
 assert.equal(context.constantTimeEquals_('secret', 'secreu'), false);
 assert.equal(context.constantTimeEquals_('secret', 'secret-long'), false);

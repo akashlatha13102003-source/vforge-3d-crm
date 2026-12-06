@@ -418,19 +418,48 @@ function restoreReportSheets_(ss, backup, reports) {
 }
 
 function storeReceipt_(requestId, receipt) {
-  if (!requestId) return;
+  if (!requestId || !isValidRequestId_(requestId)) return;
   var props = PropertiesService.getScriptProperties();
   props.setProperty('VFORGE_RECEIPT_' + requestId, JSON.stringify(receipt));
-  // Keep receipt storage bounded: retain the latest 100 request IDs.
-  var keys = JSON.parse(props.getProperty('VFORGE_RECEIPT_KEYS') || '[]');
-  keys = keys.filter(function(key) { return key !== requestId; });
-  keys.push(requestId);
-  while (keys.length > 100) {
-    var old = keys.shift();
-    props.deleteProperty('VFORGE_RECEIPT_' + old);
-  }
-  props.setProperty('VFORGE_RECEIPT_KEYS', JSON.stringify(keys));
+  cleanupReceiptProperties_(props);
 }
+
+/**
+ * Keep the newest 100 receipt properties without a shared read-modify-write
+ * index. The old index could lose IDs when pre-lock failures and an active
+ * sync updated it concurrently. Each receipt is now independently stored;
+ * concurrent cleanup passes only remove the oldest entries they observe.
+ */
+function cleanupReceiptProperties_(props) {
+  var prefix = 'VFORGE_RECEIPT_';
+  var names = props.getKeys ? props.getKeys() : [];
+  var receipts = [];
+  (names || []).forEach(function(name) {
+    if (name.indexOf(prefix) !== 0 || name === 'VFORGE_RECEIPT_KEYS') return;
+    var requestId = name.substring(prefix.length);
+    if (!isValidRequestId_(requestId)) return;
+    var raw = props.getProperty(name);
+    var timestamp = 0;
+    try {
+      var receipt = JSON.parse(raw || 'null');
+      var parsed = receipt && Date.parse(receipt.syncedAt);
+      if (isFinite(parsed)) timestamp = parsed;
+    } catch (ignore) {}
+    receipts.push({ name: name, requestId: requestId, timestamp: timestamp });
+  });
+
+  receipts.sort(function(a, b) {
+    if (a.timestamp !== b.timestamp) return a.timestamp - b.timestamp;
+    return a.requestId < b.requestId ? -1 : (a.requestId > b.requestId ? 1 : 0);
+  });
+  while (receipts.length > 100) {
+    props.deleteProperty(receipts.shift().name);
+  }
+
+  // Remove the legacy index after migrating to independent receipt keys.
+  props.deleteProperty('VFORGE_RECEIPT_KEYS');
+}
+
 
 function readReceipt_(requestId) {
   var raw = PropertiesService.getScriptProperties()
