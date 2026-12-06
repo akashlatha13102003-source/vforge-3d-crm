@@ -27,6 +27,36 @@ function extract(name) {
   const end = source.indexOf('\nfunction ', start + 10);
   return source.slice(start, end < 0 ? source.length : end).trimEnd();
 }
+const protectionRuntime = {
+  SpreadsheetApp: { ProtectionType: { SHEET: 'SHEET' } }
+};
+vm.createContext(protectionRuntime);
+vm.runInContext(extract('removeVforgeProtection_'), protectionRuntime);
+let attemptedProtectionRemovals = 0;
+const protectedSheet = {
+  getProtections: () => [
+    {
+      getDescription: () => 'VFORGE CRM - old protection',
+      remove: () => { attemptedProtectionRemovals++; throw new Error('permission denied'); }
+    },
+    {
+      getDescription: () => 'Other integration protection',
+      remove: () => { throw new Error('must not remove another app protection'); }
+    },
+    {
+      getDescription: () => 'VFORGE CRM - second protection',
+      remove: () => { attemptedProtectionRemovals++; }
+    }
+  ]
+};
+assert.throws(
+  () => protectionRuntime.removeVforgeProtection_(protectedSheet),
+  /Could not remove 1 VFORGE sheet protection\(s\): VFORGE CRM - old protection: permission denied/,
+  'protection removal failures must be surfaced instead of silently ignored'
+);
+assert.equal(attemptedProtectionRemovals, 2,
+  'all matching VFORGE protections must be attempted even after one removal fails');
+
 let configuredToken = 'a'.repeat(48);
 const context = {
   PropertiesService: {
