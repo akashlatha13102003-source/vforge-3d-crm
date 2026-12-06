@@ -502,7 +502,15 @@ function storeReceipt_(requestId, receipt) {
   if (!requestId || !isValidRequestId_(requestId)) return;
   var props = PropertiesService.getScriptProperties();
   props.setProperty('VFORGE_RECEIPT_' + requestId, JSON.stringify(receipt));
-  cleanupReceiptProperties_(props);
+  // The receipt is committed once setProperty succeeds. Retention cleanup is
+  // ancillary: a cleanup failure must not turn a stored success receipt into
+  // a reported sync failure or trigger report rollback.
+  try {
+    cleanupReceiptProperties_(props);
+  } catch (cleanupErr) {
+    Logger.log('Receipt retention cleanup failed: ' + String(
+      cleanupErr && cleanupErr.message ? cleanupErr.message : cleanupErr));
+  }
 }
 
 /**

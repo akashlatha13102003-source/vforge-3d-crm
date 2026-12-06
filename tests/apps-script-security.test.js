@@ -65,6 +65,33 @@ assert.equal(receiptStore.getProperty('VFORGE_RECEIPT_KEYS'), null,
 assert.equal(receiptRuntime.storeReceipt_('invalid-id', { ok: true }), undefined,
   'invalid request IDs must not create receipt properties');
 
+// Once the receipt property is written, retention cleanup is best-effort. A
+// cleanup failure must not make the caller treat the committed receipt as a
+// failed sync and roll back already verified report data.
+const cleanupFailureStore = {
+  values: {},
+  getProperty(key) { return this.values[key] || null; },
+  getKeys() { return Object.keys(this.values); },
+  setProperty(key, value) { this.values[key] = value; },
+  deleteProperty() { throw new Error('simulated retention cleanup failure'); }
+};
+const cleanupFailureRuntime = {
+  PropertiesService: { getScriptProperties: () => cleanupFailureStore },
+  isValidRequestId_: context.isValidRequestId_,
+  cleanupReceiptProperties_: () => { throw new Error('simulated retention cleanup failure'); },
+  Logger: { log: message => { cleanupFailureRuntime.cleanupLog = message; } }
+};
+vm.createContext(cleanupFailureRuntime);
+vm.runInContext(extract('storeReceipt_'), cleanupFailureRuntime);
+const committedReceiptId = 'vforge_mih8abc_ffffffffffffffffffffffffffffffff';
+assert.doesNotThrow(() => cleanupFailureRuntime.storeReceipt_(committedReceiptId, {
+  ok: true, syncedAt: new Date().toISOString()
+}), 'retention cleanup failure must not invalidate a stored receipt');
+assert.ok(cleanupFailureStore.getProperty('VFORGE_RECEIPT_' + committedReceiptId),
+  'receipt must remain available after retention cleanup failure');
+assert.match(cleanupFailureRuntime.cleanupLog, /Receipt retention cleanup failed/,
+  'cleanup failure must be logged for diagnostics');
+
 assert.equal(context.constantTimeEquals_('secret', 'secret'), true);
 assert.equal(context.constantTimeEquals_('secret', 'secreu'), false);
 assert.equal(context.constantTimeEquals_('secret', 'secret-long'), false);
