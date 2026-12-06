@@ -35,6 +35,10 @@ Audit snapshot: 2026-12-06.
 - `public.vforge_set_updated_at()` is a non-SECURITY-DEFINER trigger function that sets `NEW.updated_at = now()`; Security Advisor flags mutable `search_path`.
 - Security Advisor also reports leaked-password protection disabled.
 
+## Additional concurrency risks
+
+- **Browser-local mode is not multi-tab transactional.** `makeLocalBackend()` loads complete collection arrays into each tab's memory and writes the whole array back to `localStorage`. There is no cross-tab revision check or storage-event reconciliation in this adapter. Two tabs with stale snapshots can overwrite one another's collection changes. Treat local mode as single-tab only until it is moved to a transactional store or given a verified cross-tab locking/version strategy.
+- The client-side stock checks described above are also subject to stale snapshots and concurrent writes. A refresh before save reduces ordinary staleness but does not make the check atomic.
 ## Google Sheets hardening status
 
 - Draft PRs #111–#113 address receipt commit ordering, best-effort receipt cleanup, and archive protection after partial failures.
