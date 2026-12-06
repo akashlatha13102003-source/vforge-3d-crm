@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'normalizeBackupForValidation', 'validateBackupStructure', 'productDeletionError', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
+  'normalizeBackupForValidation', 'validateBackupStructure', 'productDeletionError', 'saleStockWarnings', 'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productProductionQuantityChangeError', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -98,6 +98,25 @@ test('failed Supabase session refresh clears the single-flight guard for retry',
   assert.equal(calls, 1);
 });
 
+test('duplicate invoice lines aggregate stock demand before warning', () => {
+  context.state = {
+    products: [{ id: 'p1', name: 'Test print', quantityMade: 2, lines: [
+      { key: 'pla|black', name: 'PLA black', grams: 10 },
+      { key: 'pla|black', name: 'PLA black', grams: 5 }
+    ] }],
+    sales: [], marketing: []
+  };
+  const stats = new Map([['pla|black', { left: 20, name: 'PLA black' }]]);
+  const warnings = context.saleStockWarnings([
+    { productId: 'p1', qty: 2 },
+    { productId: 'p1', qty: 2 }
+  ], null, stats);
+  assert.equal(warnings.length, 2, 'one finished-stock warning and one combined filament warning');
+  assert.ok(warnings[0].includes('2 additional pieces need printing'));
+  assert.ok(warnings[1].includes('need 30 g'), 'recipe grams must be multiplied by combined extra quantity');
+  context.state = { products: [], sales: [], marketing: [], transfers: [] };
+});
+
 test('products with production, sales, Marketing, or transfer history cannot be deleted', () => {
   const product = { id: 'p1', quantityMade: 0 };
   context.state = {
@@ -121,6 +140,7 @@ test('products with production, sales, Marketing, or transfer history cannot be 
   context.state.transfers = [{ id: 't1', productId: 'p1', quantity: 1 }];
   assert.match(context.productDeletionError(product), /sales, Marketing, or branch transfers/,
     'branch transfers must preserve the product identity');
+  context.state = { products: [], sales: [], marketing: [], transfers: [] };
 });
 
 test('produced product recipe edits cannot rewrite historical filament consumption', () => {
@@ -368,16 +388,15 @@ test('sale form explicitly warns when additional finished pieces need printing',
   const start = source.indexOf('function openSale(');
   const end = source.indexOf('/* ---------- forms: customer ---------- */', start);
   const form = source.slice(start, end);
-  assert.match(form, /if\(extraQty>0\)warnings\.push\('Finished stock:/);
-  assert.match(form, /additional piece/);
-  assert.match(form, /requiring '\+fmtG\(need\)/);
+  assert.match(form, /warnings=saleStockWarnings\(rows,s\?s\.id:null,S\)/);
+  assert.match(source, /function saleStockWarnings\(items,saleId,stats\)/);
 });
 
 test('sales covered by existing finished stock require no additional filament', () => {
   context.state = {
     products: [{ id: 'p1', quantityMade: 5, lines: [{ key: 'pla|green', grams: 145 }] }],
     sales: [{ id: 's1', productId: 'p1', qty: 2 }],
-    filaments: [], wastage: [], settings: {}
+    marketing: [], filaments: [], wastage: [], settings: {}
   };
   assert.equal(context.productAvailableQty('p1'), 3);
   assert.equal(context.productExtraQtyForSale('p1', 3, null), 0);
