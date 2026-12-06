@@ -422,7 +422,7 @@ function storeReceipt_(requestId, receipt) {
   var props = PropertiesService.getScriptProperties();
   props.setProperty('VFORGE_RECEIPT_' + requestId, JSON.stringify(receipt));
   // Keep receipt storage bounded: retain the latest 100 request IDs.
-  var keys = JSON.parse(props.getProperty('VFORGE_RECEIPT_KEYS') || '[]');
+  var keys = readReceiptKeys_(props);
   keys = keys.filter(function(key) { return key !== requestId; });
   keys.push(requestId);
   while (keys.length > 100) {
@@ -430,6 +430,40 @@ function storeReceipt_(requestId, receipt) {
     props.deleteProperty('VFORGE_RECEIPT_' + old);
   }
   props.setProperty('VFORGE_RECEIPT_KEYS', JSON.stringify(keys));
+}
+
+/**
+ * Read the receipt index defensively. If it is malformed, rebuild it from
+ * valid receipt property names so one damaged index cannot break syncs or
+ * permanently strand existing receipts outside retention cleanup.
+ */
+function readReceiptKeys_(props) {
+  var raw = props.getProperty('VFORGE_RECEIPT_KEYS') || '';
+  if (raw) {
+    try {
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        var seen = {};
+        return parsed.filter(function(key) {
+          if (!isValidRequestId_(key) || seen[key]) return false;
+          seen[key] = true;
+          return true;
+        });
+      }
+    } catch (ignore) {}
+  }
+
+  var recovered = [];
+  var propertyNames = props.getKeys ? props.getKeys() : [];
+  (propertyNames || []).forEach(function(name) {
+    var prefix = 'VFORGE_RECEIPT_';
+    if (name.indexOf(prefix) !== 0 || name === 'VFORGE_RECEIPT_KEYS') return;
+    var requestId = name.substring(prefix.length);
+    if (isValidRequestId_(requestId) && recovered.indexOf(requestId) === -1) {
+      recovered.push(requestId);
+    }
+  });
+  return recovered;
 }
 
 function readReceipt_(requestId) {
