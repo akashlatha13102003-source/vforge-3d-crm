@@ -108,7 +108,7 @@ assert.ok(logWriteCatch >= 0 && syncLogProtect > logWriteCatch && protectCatch >
   'Sync Log protection must be attempted separately even when writing or archiving fails');
 assert.match(source, /if \(!isValidRequestId_\(params\.receipt\)\)/,
   'receipt polling must reject malformed IDs before Script Properties lookup');
-assert.match(source, /function snapshotReportSheets_\(ss, reports\)/,
+assert.match(source, /function snapshotReportSheets_\(ss, reports, data\)/,
   'report snapshot helper must exist');
 assert.match(source, /function restoreReportSheets_\(ss, backup, reports\)/,
   'report rollback helper must exist');
