@@ -20,7 +20,7 @@ function extractFunction(name) {
 // saleProfit depends on saleCostInfo; keep both helpers in this extracted test context.
 // saleCostInfo preserves sub-cent precision; reports round only at presentation time.
 const declarations = [
-  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productAvailableQty', 'productRecipeChangeError', 'productProductionStockError',
+  'supplyTotals', 'productGst', 'saleLines', 'saleQty', 'productSoldQty', 'productMarketingQty', 'productConsumedQuantity', 'productAvailableQty', 'productRecipeChangeError', 'productProductionStockError',
   'productExtraQtyForSale', 'productSavedExtraQtyForSale', 'saleRev', 'saleTax', 'saleTaxable', 'saleLineCostInfo', 'saleCostInfo',
   'saleCost', 'saleProfit', 'getStats', 'filamentSpoolCount', 'powerOf', 'productCost', 'productProductionStockError', 'fmtG', 'wastageExceedsStock'
 ].map(extractFunction).join('\n');
@@ -75,6 +75,27 @@ test('legacy filament purchases without a spool count contribute one spool to st
   approx(stats.bought, 1000, 'legacy purchase stock');
   approx(stats.left, 1000, 'legacy remaining stock');
   approx(stats.cpg, 1.2, 'legacy weighted cost per gram');
+});
+
+test('consumable stock tracks per-piece usage across produced, sold, and marketed quantities', () => {
+  context.state = {
+    filaments: [], printers: [], sales: [], marketing: [], wastage: [],
+    products: [{ id: 'p1', quantityMade: 0, consumables: [{ supplyId: 'glue', quantity: 0.5 }] }],
+    supplies: [{ id: 'glue', purchases: [{ quantity: 10, total: 100 }], usage: [] }],
+    settings: { powerRate: 10.5 }
+  };
+  context.ver++; context.statsCache = null; context.statsVer = -1;
+  approx(context.supplyTotals(context.state.supplies[0]).used, 0,
+    'an unproduced recipe must not consume physical consumable stock');
+  context.state.products[0].quantityMade = 10;
+  context.ver++; context.statsCache = null; context.statsVer = -1;
+  approx(context.supplyTotals(context.state.supplies[0]).used, 5,
+    'ten produced pieces consume ten times the per-piece quantity');
+  context.state.sales = [{ id: 's1', productId: 'p1', qty: 12 }];
+  context.state.marketing = [{ id: 'm1', productId: 'p1', quantity: 2 }];
+  context.ver++; context.statsCache = null; context.statsVer = -1;
+  approx(context.supplyTotals(context.state.supplies[0]).used, 7,
+    'extra sold and marketed pieces are included when demand exceeds recorded production');
 });
 
 test('product consumables are included in unit cost using weighted-average purchase cost', () => {
@@ -355,10 +376,11 @@ test('wastage stock guard rejects amounts above stock and any positive wastage w
 
 test('product consumables are optional, multiple, and reflected in Consumables stock without duplicate usage records', () => {
   context.state = {
-    products: [{ id: 'p1', consumables: [
+    products: [{ id: 'p1', quantityMade: 1, consumables: [
       { supplyId: 'box', name: 'Packaging box', quantity: 2 },
       { supplyId: 'tape', name: 'Tape', quantity: 3 }
     ] }],
+    sales: [], marketing: [],
     supplies: [
       { id: 'box', purchases: [{ quantity: 10, total: 100 }], usage: [{ quantity: 1 }] },
       { id: 'tape', purchases: [{ quantity: 20, total: 50 }], usage: [] }
