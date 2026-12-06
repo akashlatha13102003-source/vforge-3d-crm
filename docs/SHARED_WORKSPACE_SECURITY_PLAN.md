@@ -151,7 +151,7 @@ These findings are from a read-only inspection of the connected production proje
 - Keep `vforge_records.user_id` as a required audit/last-writer identity for compatibility, but do not use it as the shared-record uniqueness key.
 - Introduce a reviewed unique constraint/index on `(workspace_id, collection, id)` only after verifying no NULL workspace IDs and no duplicates (the latest audit found 152 NULL workspace IDs, so this remains blocked until an explicit mapping is reviewed and applied).
 - Change the application adapter in the same release to read by explicit `workspace_id`, upsert on `workspace_id,collection,id`, and scope deletes by `workspace_id,collection,id`.
-- Keep the existing primary key `(user_id,collection,id)` during the first additive stage. A second, separately reviewed stage can decide whether to replace it after checking dependencies. Do not drop it merely to enable shared upserts; a unique index on the workspace identity is sufficient for the new upsert target.
+- Keep the existing primary key `(user_id,collection,id)` only as a temporary compatibility measure during the additive stage. A workspace-scoped unique index may support an interim upsert only after the NULL backfill is approved, but it does not make the final schema fully workspace-safe. Before general multi-workspace release, replace the primary key with `(workspace_id,collection,id)` or implement an equivalent workspace-scoped identity after checking every dependent foreign key and application assumption.
 - Ensure all existing records retain their IDs and JSON payloads. Do not rewrite or regenerate IDs.
 
 ### Membership and authorization model
