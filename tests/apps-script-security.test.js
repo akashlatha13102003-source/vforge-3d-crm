@@ -6,6 +6,21 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
 const source = fs.readFileSync('google-apps-script/VFORGE_Sheets_Sync.gs', 'utf8');
+
+// Sync Log archive maintenance must attempt protection for every archive tab
+// and must retain source rows if any archive/protection step fails.
+const archiveHelper = source.slice(
+  source.indexOf('function archiveOldSyncLogs_(ss) {'),
+  source.indexOf('\\nfunction rowCount_', source.indexOf('function archiveOldSyncLogs_(ss) {'))
+);
+assert.match(archiveHelper, /try \{[\s\S]*catch \(archiveErr\)[\s\S]*finally \{/,
+  'each monthly archive batch must have independent failure handling and a finally block');
+assert.match(archiveHelper, /finally \{[\s\S]*protectReportSheet_\(ss, archiveName\)/,
+  'archive protection must be attempted even after a partial archive failure');
+assert.match(archiveHelper, /if \(archiveFailures\.length\)[\s\S]*throw new Error/,
+  'archive failures must stop source-row deletion');
+assert.ok(archiveHelper.indexOf('if (archiveFailures.length)') < archiveHelper.indexOf('sh.deleteRows(2, archiveCount)'),
+  'source log rows must only be deleted after all archive batches succeed');
 function extract(name) {
   const start = source.indexOf('function ' + name + '(');
   assert.notEqual(start, -1, name + ' must exist');
