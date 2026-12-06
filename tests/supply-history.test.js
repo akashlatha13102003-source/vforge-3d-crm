@@ -15,7 +15,7 @@ assert.ok(deletion > guard, 'history guard must run before deleting supply recor
 
 const helperStart = source.indexOf('function supplyDeleteError(item,records){');
 assert.notEqual(helperStart, -1, 'supply deletion history guard must exist');
-const helperEnd = source.indexOf('\\nfunction ', helperStart + 10);
+const helperEnd = source.indexOf('function vSupplies()', helperStart + 10);
 assert.notEqual(helperEnd, -1, 'supply deletion guard must be bounded by the next function');
 const helper = source.slice(helperStart, helperEnd);
 assert.match(helper, /item\\.purchases/);
