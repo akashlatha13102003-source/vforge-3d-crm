@@ -54,8 +54,8 @@ test('produced product recipe edits cannot rewrite historical filament consumpti
 
 test('reducing recorded production cannot silently refund consumed stock', () => {
   context.state = {
-    sales: [{ id: 's1', productId: 'p1', qty: 2 }],
-    marketing: [{ id: 'm1', productId: 'p1', quantity: 1 }],
+    sales: [{ id: 's1', productId: 'p1', qty: 10 }],
+    marketing: [{ id: 'm1', productId: 'p1', quantity: 2 }],
     products: [{ id: 'p1', quantityMade: 10, consumables: [] }],
     filaments: [], supplies: [], printers: [], wastage: [],
     settings: { powerRate: 10.5 }
