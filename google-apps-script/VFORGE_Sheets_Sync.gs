@@ -61,6 +61,8 @@ function doPost(e) {
   var syncStartedAt = Date.now();
   var phaseStartedAt = syncStartedAt;
   var syncTimings = {};
+  var previousSignatureCheckpoint = null;
+  var signatureCheckpointCaptured = false;
 
   try {
     var raw = e && e.parameter ? e.parameter.payload : null;
@@ -96,6 +98,9 @@ function doPost(e) {
     // unauthenticated requests can occupy the lock and delay legitimate syncs.
     lock.waitLock(30000);
     lockAcquired = true;
+    var signatureProps = PropertiesService.getScriptProperties();
+    previousSignatureCheckpoint = signatureProps.getProperty('VFORGE_REPORT_SIGNATURES');
+    signatureCheckpointCaptured = true;
     syncTimings.lockWaitMs = Date.now() - phaseStartedAt;
     phaseStartedAt = Date.now();
 
@@ -248,6 +253,21 @@ function doPost(e) {
       }
     }
 
+    // If the signature checkpoint advanced but a later step failed, restore
+    // its exact previous value so the next sync cannot skip rolled-back tabs.
+    if (signatureCheckpointCaptured) {
+      try {
+        restoreReportSignatureCheckpoint_(
+          PropertiesService.getScriptProperties(),
+          previousSignatureCheckpoint
+        );
+      } catch (signatureErr) {
+        Logger.log('VFORGE SIGNATURE CHECKPOINT RESTORE FAILED: ' +
+          String(signatureErr && signatureErr.stack ? signatureErr.stack : signatureErr));
+        message += '\\nSignature checkpoint restore also failed: ' + String(signatureErr);
+      }
+    }
+
     // Record failures in the target spreadsheet too. This prevents a failed
     // sync from disappearing simply because Apps Script reports "Completed".
     var failureReceipt = {
@@ -333,6 +353,15 @@ function rememberReportSignatures_(data, reports) {
   // partial per-report update could otherwise cause a later retry to skip a
   // tab that rollback had restored to its previous contents.
   props.setProperty('VFORGE_REPORT_SIGNATURES', JSON.stringify(signatures));
+}
+
+/** Restore the exact prior optimization checkpoint after a failed sync rollback. */
+function restoreReportSignatureCheckpoint_(props, previousValue) {
+  if (previousValue === null || previousValue === undefined) {
+    props.deleteProperty('VFORGE_REPORT_SIGNATURES');
+  } else {
+    props.setProperty('VFORGE_REPORT_SIGNATURES', previousValue);
+  }
 }
 
 /**
