@@ -28,6 +28,31 @@ assert.equal(context.isValidRequestId_('missing-prefix_123'), false);
 assert.equal(context.isValidRequestId_('vforge_bad id_123'), false);
 assert.equal(context.isValidRequestId_('vforge_mih8abc_' + 'a'.repeat(65)), false);
 
+// A malformed receipt index must be recoverable from valid receipt property
+// names, and malformed/duplicate entries in an otherwise valid index ignored.
+const receiptProperties = {
+  values: {
+    VFORGE_RECEIPT_KEYS: '{bad json',
+    'VFORGE_RECEIPT_vforge_mih8abc_12345678': '{"ok":true}',
+    'VFORGE_RECEIPT_vforge_mih8abc_12345679': '{"ok":false}',
+    'VFORGE_RECEIPT_not-a-request-id': '{}'
+  },
+  getProperty(key) { return this.values[key] || null; },
+  getKeys() { return Object.keys(this.values); }
+};
+context.readReceiptKeys_ = vm.runInContext('(' + extract('readReceiptKeys_') + ')', context);
+assert.deepEqual(
+  Array.from(context.readReceiptKeys_(receiptProperties)).sort(),
+  ['vforge_mih8abc_12345678', 'vforge_mih8abc_12345679'].sort()
+);
+receiptProperties.values.VFORGE_RECEIPT_KEYS = JSON.stringify([
+  'vforge_mih8abc_12345678', 'bad-id', 'vforge_mih8abc_12345678'
+]);
+assert.deepEqual(
+  Array.from(context.readReceiptKeys_(receiptProperties)),
+  ['vforge_mih8abc_12345678']
+);
+
 assert.equal(context.constantTimeEquals_('secret', 'secret'), true);
 assert.equal(context.constantTimeEquals_('secret', 'secreu'), false);
 assert.equal(context.constantTimeEquals_('secret', 'secret-long'), false);
