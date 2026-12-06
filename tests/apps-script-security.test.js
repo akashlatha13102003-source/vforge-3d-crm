@@ -230,10 +230,11 @@ const spreadsheet = {
   insertSheet: name => (sheets[name] = makeSheet(name, [['']], [['']], 0)),
   deleteSheet: sheet => { delete sheets[sheet.name]; }
 };
+const protectedTabs = [];
 const runtime = {
   VFORGE_REPORTS: sheetNames.map((name, i) => ({name, key: 'k' + i})),
   removeVforgeProtection_: () => {},
-  protectReportSheet_: () => {}
+  protectReportSheet_: (ss, name) => { protectedTabs.push(name); }
 };
 vm.createContext(runtime);
 vm.runInContext([extract('snapshotReportSheets_'), extract('restoreReportSheets_')].join('\n'), runtime);
@@ -289,6 +290,10 @@ assert.throws(
 );
 assert.deepEqual(partialSheets['Product Report'].values, [['Old product'], ['Lamp']],
   'a failed restoration on one tab must not block restoration of subsequent tabs');
+assert.ok(protectedTabs.indexOf('Filament Report') !== -1,
+  'a report tab must be re-protected even when its content restoration fails');
+assert.ok(protectedTabs.indexOf('Product Report') !== -1,
+  'successfully restored report tabs must also be re-protected');
 
 process.stdout.write('PASS Apps Script endpoint requires configured token before spreadsheet access\n');
 process.stdout.write('PASS formula-like strings are neutralized while numeric values remain numeric\n');
