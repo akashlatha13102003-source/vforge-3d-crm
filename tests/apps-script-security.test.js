@@ -136,6 +136,19 @@ assert.ok(doPostSource.indexOf('isValidRequestId_(data.requestId)') < doPostSour
   'invalid request IDs must be rejected before opening the spreadsheet');
 assert.ok(doPostSource.indexOf('requireSyncToken_(data.authToken)') < doPostSource.indexOf('SpreadsheetApp.openById'),
   'unauthorized requests must be rejected before opening the spreadsheet');
+
+assert.match(doPostSource, /try \{\s*storeReceipt_\(data && data\.requestId, preLockFailure\);\s*\} catch \(receiptErr\)/,
+  'pre-lock receipt storage failures must not prevent a safe response');
+assert.ok(
+  doPostSource.indexOf('Could not store pre-lock failure receipt') < doPostSource.indexOf('return json_(preLockFailure)'),
+  'pre-lock receipt storage errors must be logged before returning'
+);
+assert.match(doPostSource, /try \{\s*storeReceipt_\(data && data\.requestId, failureReceipt\);\s*\} catch \(receiptErr\)/,
+  'locked failure receipt storage must be isolated from Sync Log handling');
+assert.ok(
+  doPostSource.indexOf('Could not store failure receipt') < doPostSource.indexOf('writeSyncLog_(ss, data || {}, failureReceipt, message)'),
+  'Sync Log handling must continue after failure receipt storage errors'
+);
 assert.match(doPostSource, /if \(!authChecked\) return json_\(/,
   'unauthenticated requests must return without entering the failure-log spreadsheet path');
 assert.ok(doPostSource.indexOf('snapshotReportSheets_(ss, changedReports, data)') < doPostSource.indexOf('writeReport_(ss'),

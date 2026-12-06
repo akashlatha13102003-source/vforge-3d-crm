@@ -237,7 +237,14 @@ function doPost(e) {
         syncedAt: new Date().toISOString(),
         error: 'Sync could not start safely. Check the CRM settings and try again.'
       };
-      storeReceipt_(data && data.requestId, preLockFailure);
+      try {
+        storeReceipt_(data && data.requestId, preLockFailure);
+      } catch (receiptErr) {
+        // Receipt storage is best-effort before the lock: never let it block
+        // the safe response or cause an unlocked spreadsheet write.
+        Logger.log('Could not store pre-lock failure receipt: ' +
+          String(receiptErr && receiptErr.stack ? receiptErr.stack : receiptErr));
+      }
       return json_(preLockFailure);
     }
 
@@ -293,7 +300,14 @@ function doPost(e) {
       // execution log; the public JSONP receipt should reveal no stack trace.
       error: 'Sync failed. Open the Google Sheets Sync Log for details.',
     };
-    storeReceipt_(data && data.requestId, failureReceipt);
+    try {
+      storeReceipt_(data && data.requestId, failureReceipt);
+    } catch (receiptErr) {
+      // Receipt persistence must not prevent the independent Sync Log attempt.
+      Logger.log('Could not store failure receipt: ' +
+        String(receiptErr && receiptErr.stack ? receiptErr.stack : receiptErr));
+      message += '\\nFailure receipt storage also failed: ' + String(receiptErr);
+    }
 
     try {
       if (!ss) ss = SpreadsheetApp.openById(VFORGE_SPREADSHEET_ID);
