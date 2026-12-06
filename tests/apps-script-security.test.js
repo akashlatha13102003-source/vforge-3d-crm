@@ -51,7 +51,7 @@ const protectedSheet = {
 };
 assert.throws(
   () => protectionRuntime.removeVforgeProtection_(protectedSheet),
-  /Could not remove 1 VFORGE sheet protection\\(s\\): VFORGE CRM - old protection: permission denied/,
+  /Could not remove 1 VFORGE sheet protection\(s\): VFORGE CRM - old protection: permission denied/,
   'protection removal failures must be surfaced instead of silently ignored'
 );
 assert.equal(attemptedProtectionRemovals, 2,
