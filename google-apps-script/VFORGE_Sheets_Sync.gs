@@ -422,33 +422,45 @@ function restoreReportSheets_(ss, backup, reports) {
         return;
       }
       if (!sh) sh = ss.insertSheet(report.name);
-      removeVforgeProtection_(sh);
-      var currentRows = sh.getLastRow();
-      var currentCols = sh.getLastColumn();
-      if (currentRows > 0 && currentCols > 0) {
-        sh.getRange(1, 1, currentRows, currentCols).clearContent();
-      }
-      if (prior.rows > 0 && prior.cols > 0) {
-        var target = sh.getRange(1, 1, prior.rows, prior.cols);
-        target.setValues(prior.values);
-        prior.formulas.forEach(function(row, r) {
-          row.forEach(function(formula, c) {
-            if (formula) sh.getRange(r + 1, c + 1).setFormula(formula);
+      try {
+        removeVforgeProtection_(sh);
+        var currentRows = sh.getLastRow();
+        var currentCols = sh.getLastColumn();
+        if (currentRows > 0 && currentCols > 0) {
+          sh.getRange(1, 1, currentRows, currentCols).clearContent();
+        }
+        if (prior.rows > 0 && prior.cols > 0) {
+          var target = sh.getRange(1, 1, prior.rows, prior.cols);
+          target.setValues(prior.values);
+          prior.formulas.forEach(function(row, r) {
+            row.forEach(function(formula, c) {
+              if (formula) sh.getRange(r + 1, c + 1).setFormula(formula);
+            });
           });
+        }
+        sh.setFrozenRows(prior.frozenRows || 0);
+        (prior.columnWidths || []).forEach(function(width, index) {
+          sh.setColumnWidth(index + 1, width);
         });
+        if (prior.headerFontWeights && prior.headerFontWeights.length) {
+          sh.getRange(1, 1, 1, prior.headerFontWeights.length)
+            .setFontWeights([prior.headerFontWeights]);
+        }
+      } catch (restoreErr) {
+        var detail = String(restoreErr && restoreErr.message ? restoreErr.message : restoreErr);
+        failures.push(report.name + ': ' + detail);
+      } finally {
+        // Reapply protection even when restoring this tab's contents failed.
+        try {
+          protectReportSheet_(ss, report.name);
+        } catch (protectErr) {
+          var protectDetail = String(protectErr && protectErr.message ? protectErr.message : protectErr);
+          failures.push(report.name + ' protection: ' + protectDetail);
+        }
       }
-      sh.setFrozenRows(prior.frozenRows || 0);
-      (prior.columnWidths || []).forEach(function(width, index) {
-        sh.setColumnWidth(index + 1, width);
-      });
-      if (prior.headerFontWeights && prior.headerFontWeights.length) {
-        sh.getRange(1, 1, 1, prior.headerFontWeights.length)
-          .setFontWeights([prior.headerFontWeights]);
-      }
-      protectReportSheet_(ss, report.name);
-    } catch (restoreErr) {
-      var detail = String(restoreErr && restoreErr.message ? restoreErr.message : restoreErr);
-      failures.push(report.name + ': ' + detail);
+    } catch (sheetErr) {
+      var sheetDetail = String(sheetErr && sheetErr.message ? sheetErr.message : sheetErr);
+      failures.push(report.name + ': ' + sheetDetail);
     }
   });
   if (failures.length) {
