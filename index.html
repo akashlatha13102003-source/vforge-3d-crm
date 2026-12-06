@@ -1996,7 +1996,7 @@ function syncGoogleSheets(silent){
   body.append('payload',JSON.stringify(payloadObject));
 
   return new Promise(function(resolve,reject){
-    var finished=false,started=Date.now(),pollTimer=null,timeoutTimer=null,syncFrame=null;
+    var finished=false,started=Date.now(),pollTimer=null,timeoutTimer=null,syncFrame=null,receiptCallbackSeen=false;
     function cleanup(){
       if(pollTimer)clearTimeout(pollTimer);
       if(timeoutTimer)clearTimeout(timeoutTimer);
@@ -2026,6 +2026,7 @@ function syncGoogleSheets(silent){
     }
     function pollReceipt(){
       if(finished)return;
+      receiptCallbackSeen=false;
       var script=document.createElement('script');
       var separator=url.indexOf('?')>=0?'&':'?';
       script.src=url+separator+'receipt='+encodeURIComponent(requestId)+
@@ -2036,12 +2037,23 @@ function syncGoogleSheets(silent){
         if(Date.now()-started>60000)finish('Could not retrieve the server receipt. Check the Apps Script deployment and Sync Log.');
         else pollTimer=setTimeout(pollReceipt,1000);
       };
+      // A JSONP request can load an HTML/login/error response with HTTP 200.
+      // In that case onerror does not fire and the receipt callback never runs.
+      // Retry after load if this script did not invoke the callback.
+      script.onload=function(){
+        setTimeout(function(){
+          if(!finished&&!receiptCallbackSeen&&!pollTimer){
+            pollTimer=setTimeout(pollReceipt,1000);
+          }
+        },250);
+      };
       document.head.appendChild(script);
       // JSONP callback removes the script; this fallback handles a response
       // that loaded but did not invoke the expected callback.
       setTimeout(function(){try{script.remove();}catch(ignore){}},5000);
     }
     window[callbackName]=function(receipt){
+      receiptCallbackSeen=true;
       if(!receipt||receipt.pending){
         pollTimer=setTimeout(pollReceipt,1000);
         return;
