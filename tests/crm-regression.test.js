@@ -376,10 +376,11 @@ test('wastage stock guard rejects amounts above stock and any positive wastage w
 
 test('product consumables are optional, multiple, and reflected in Consumables stock without duplicate usage records', () => {
   context.state = {
-    products: [{ id: 'p1', consumables: [
+    products: [{ id: 'p1', quantityMade: 1, consumables: [
       { supplyId: 'box', name: 'Packaging box', quantity: 2 },
       { supplyId: 'tape', name: 'Tape', quantity: 3 }
     ] }],
+    sales: [], marketing: [],
     supplies: [
       { id: 'box', purchases: [{ quantity: 10, total: 100 }], usage: [{ quantity: 1 }] },
       { id: 'tape', purchases: [{ quantity: 20, total: 50 }], usage: [] }
