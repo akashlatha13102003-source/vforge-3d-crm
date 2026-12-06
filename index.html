@@ -799,6 +799,16 @@ function productCost(prod,S){
   var total=fil+pw.cost+other+consumables;
   return {fil:fil,elec:pw.cost,kwh:pw.kwh,other:other,consumables:consumables,total:total,grams:grams,filKnown:filKnown,elecKnown:elecKnown,consumablesKnown:consumablesKnown,hasCost:hasCost&&complete};
 }
+function productProductionQuantityChangeError(product,quantity){
+  if(!product)return '';
+  var previous=productConsumedQuantity(product);
+  var soldAndMarketed=productSoldQty(product.id,null)+productMarketingQty(product.id,null);
+  var next=Math.max(Math.max(0,num(quantity)),soldAndMarketed);
+  return next+0.000001<previous
+    ?'Recorded production cannot be reduced because that would restore filament and consumable stock already counted as used. Keep the current quantity or use a separately reviewed stock-correction process.'
+    :'';
+}
+
 function productRecipeChangeError(product,lines){
   if(!product||Math.max(0,num(product.quantityMade))<=0)return '';
   function totals(items){
@@ -1769,6 +1779,8 @@ function openProduct(id){
     var existingMade=p?Math.max(0,num(p.quantityMade)):0;
     var marketedQty=plannedMarketedQty;
     var existingConsumedQty=Math.max(existingMade,soldQty+marketedQty);
+    var productionQuantityError=productProductionQuantityChangeError(p,madeQty);
+    if(productionQuantityError)return fail(form,productionQuantityError);
     var recipeError=productRecipeChangeError(p,used);
     if(recipeError)return fail(form,recipeError);
     var stockError=productProductionStockError(used,madeQty,statsNow,p?(p.lines||[]):[],existingConsumedQty,soldQty+marketedQty);
