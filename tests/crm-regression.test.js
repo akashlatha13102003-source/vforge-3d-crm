@@ -39,6 +39,65 @@ const context = {
 vm.createContext(context);
 vm.runInContext(declarations, context);
 
+test('concurrent Supabase session refreshes share one token-rotation request', async () => {
+  let resolveRefresh;
+  let calls = 0;
+  let savedConfig = { refreshToken: 'old-refresh-token' };
+  const cloudContext = {
+    cloudRefreshPromise: null,
+    cloudSession: null,
+    getCloudConfig: () => ({ ...savedConfig }),
+    setCloudConfig: value => { savedConfig = { ...value }; },
+    authFetch: (path, body) => {
+      calls++;
+      assert.equal(path, '/auth/v1/token?grant_type=refresh_token');
+      assert.equal(body.refresh_token, 'old-refresh-token');
+      return new Promise(resolve => { resolveRefresh = resolve; });
+    }
+  };
+  vm.createContext(cloudContext);
+  vm.runInContext(extractFunction('cloudRefresh'), cloudContext);
+  const first = cloudContext.cloudRefresh();
+  const second = cloudContext.cloudRefresh();
+  assert.equal(first, second, 'concurrent callers should receive the same in-flight promise');
+  assert.equal(calls, 1, 'only one rotating refresh-token request should be sent');
+  resolveRefresh({
+    access_token: 'new-access-token',
+    refresh_token: 'new-refresh-token',
+    user: { id: 'user-1' }
+  });
+  const [one, two] = await Promise.all([first, second]);
+  assert.equal(one.access_token, 'new-access-token');
+  assert.equal(two.refresh_token, 'new-refresh-token');
+  assert.equal(savedConfig.refreshToken, 'new-refresh-token',
+    'the rotated refresh token must be persisted before callers continue');
+  assert.equal(cloudContext.cloudRefreshPromise, null,
+    'the single-flight guard should clear after success');
+});
+
+test('failed Supabase session refresh clears the single-flight guard for retry', async () => {
+  let rejectRefresh;
+  let calls = 0;
+  const cloudContext = {
+    cloudRefreshPromise: null,
+    cloudSession: null,
+    getCloudConfig: () => ({ refreshToken: 'refresh-token' }),
+    setCloudConfig: () => {},
+    authFetch: () => {
+      calls++;
+      return new Promise((resolve, reject) => { rejectRefresh = reject; });
+    }
+  };
+  vm.createContext(cloudContext);
+  vm.runInContext(extractFunction('cloudRefresh'), cloudContext);
+  const pending = cloudContext.cloudRefresh();
+  rejectRefresh(new Error('temporary network failure'));
+  await assert.rejects(pending, /temporary network failure/);
+  assert.equal(cloudContext.cloudRefreshPromise, null,
+    'a rejected refresh must not leave a permanently pending guard');
+  assert.equal(calls, 1);
+});
+
 test('produced product recipe edits cannot rewrite historical filament consumption', () => {
   const product = { quantityMade: 5, lines: [{ key: 'pla|black', grams: 20 }] };
   assert.equal(context.productRecipeChangeError(product, [{ key: 'pla|black', grams: 20 }]), '',
