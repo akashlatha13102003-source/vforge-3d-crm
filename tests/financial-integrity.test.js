@@ -31,7 +31,7 @@ const context = {
     sum + Number(line.finalUnit != null ? line.finalUnit : line.unitPrice || 0) * Number(line.qty || 0), 0),
 };
 vm.createContext(context);
-vm.runInContext([extract('saleLines'), extract('productSoldQty'), extract('productMarketingQty'), extract('productConsumedQuantity'), extract('filamentSpoolCount'), extract('getStats'), extract('supplyTotals'), extract('saleTax'), extract('saleTaxable'), extract('productCost'), extract('saleLineCostInfo'), extract('saleCostInfo'), extract('saleCost'), extract('saleProfit'), extract('custStats')].join('\n'), context);
+vm.runInContext([extract('saleLines'), extract('productSoldQty'), extract('productMarketingQty'), extract('productConsumedQuantity'), extract('filamentSpoolCount'), extract('getStats'), extract('supplyTotals'), extract('saleTax'), extract('saleTaxable'), extract('productCost'), extract('saleLineCostInfo'), extract('saleCostInfo'), extract('saleCost'), extract('saleProfit'), extract('custStats'), extract('supplyDeleteError')].join('\n'), context);
 const originalGetStats = context.getStats;
 context.getStats = function () {
   const current = context.state;
@@ -216,4 +216,27 @@ test('an explicitly entered zero other-cost remains a known zero-cost component'
   const cost = context.productCost({ lines: [], consumables: [], printerId: '', printHours: 0, otherCost: 0 }, new Map());
   assert.equal(cost.hasCost, true);
   assert.equal(cost.total, 0);
+});
+
+test('supply with purchase history cannot be deleted', () => {
+  context.state = { products: [], supplies: [], sales: [], marketing: [], wastage: [] };
+  const error = context.supplyDeleteError({ id: 'glue', purchases: [{ quantity: 10, total: 100 }], usage: [] });
+  assert.match(error, /purchase record/);
+});
+
+test('supply with manual usage history cannot be deleted', () => {
+  context.state = { products: [], supplies: [], sales: [], marketing: [], wastage: [] };
+  const error = context.supplyDeleteError({ id: 'tape', purchases: [], usage: [{ quantity: 2 }] });
+  assert.match(error, /manual usage record/);
+});
+
+test('supply referenced by a product recipe cannot be deleted', () => {
+  context.state = { products: [{ consumables: [{ supplyId: 'glue' }] }], supplies: [], sales: [], marketing: [], wastage: [] };
+  const error = context.supplyDeleteError({ id: 'glue', purchases: [], usage: [] });
+  assert.match(error, /product recipe/);
+});
+
+test('unused supply with no history remains deletable', () => {
+  context.state = { products: [], supplies: [], sales: [], marketing: [], wastage: [] };
+  assert.equal(context.supplyDeleteError({ id: 'unused', purchases: [], usage: [] }), '');
 });

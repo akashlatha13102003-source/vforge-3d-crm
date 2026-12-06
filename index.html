@@ -1257,6 +1257,23 @@ function supplyTotals(item){
   var costKnown=purchases.length>0&&purchases.every(function(x){return x&&x.total!=null&&String(x.total).trim()!==''&&Number.isFinite(Number(x.total))&&Number(x.total)>=0;});
   return {bought:bought,used:used,left:bought-used,spend:spend,unitCost:bought?spend/bought:0,costKnown:costKnown};
 }
+function supplyDeleteError(item,records){
+  records=records||state;
+  if(!item)return 'This supply item could not be found. Refresh the CRM and try again.';
+  var refs=(records.products||[]).filter(function(product){
+    return (product.consumables||[]).some(function(entry){return entry.supplyId===item.id;});
+  }).length;
+  var purchases=Array.isArray(item.purchases)?item.purchases.length:0;
+  var usage=Array.isArray(item.usage)?item.usage.length:0;
+  if(refs||purchases||usage){
+    var reasons=[];
+    if(refs)reasons.push(refs+' product recipe(s)');
+    if(purchases)reasons.push(purchases+' purchase record(s)');
+    if(usage)reasons.push(usage+' manual usage record(s)');
+    return 'Cannot delete this supply because '+reasons.join(', ')+' reference it. Keep the item to preserve stock and cost history; correct individual records through an audited adjustment instead.';
+  }
+  return '';
+}
 function vSupplies(){
  var items=state.supplies.slice().sort(byName);
  if(!items.length)return empty('No supplies tracked yet','Track glue, keychains, packaging boxes, covers, labels, tape and other non-filament stock.','buy-supply','Log first purchase');
@@ -2428,7 +2445,7 @@ document.addEventListener('click',function(e){
     else if(a==='buy-supply')openSupply('buy');
     else if(a==='use-supply')openSupply('use');
     else if(a.indexOf('use-supply:')===0)openSupply('use',a.slice(11));
-    else if(a.indexOf('delete-supply:')===0){var sid=a.slice(14),sup=state.supplies.find(function(x){return x.id===sid;});if(sup){var referenced=state.products.some(function(p){return (p.consumables||[]).some(function(item){return item.supplyId===sid;});});if(referenced){toast('Cannot delete this supply: one or more product recipes use it. Remove the reference from those products first.',true);return;}if(confirm('Delete '+sup.name+' and its purchase/usage history?'))remove('supplies',sid).then(function(ok){if(ok)toast('Supply item deleted');});}}
+    else if(a.indexOf('delete-supply:')===0){var sid=a.slice(14),sup=state.supplies.find(function(x){return x.id===sid;});if(sup){var deleteError=supplyDeleteError(sup,state);if(deleteError){toast(deleteError,true);return;}if(confirm('Delete '+sup.name+'? This item has no purchase, usage or product-recipe history.'))remove('supplies',sid).then(function(ok){if(ok)toast('Supply item deleted');});}}
     else if(a.indexOf('delete-wastage:')===0){var wid=a.slice(15);if(confirm('Delete this wastage record?'))remove('wastage',wid).then(function(ok){if(ok)toast('Wastage record deleted');});}
     else if(a.indexOf('delete-transfer:')===0){var tid=a.slice(16);if(confirm('Delete this branch transfer?'))remove('transfers',tid).then(function(ok){if(ok)toast('Transfer deleted');});}
     else if(a.indexOf('edit-marketing:')===0)openMarketingEdit(a.slice(15));
