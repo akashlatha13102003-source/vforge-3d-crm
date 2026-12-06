@@ -799,6 +799,29 @@ function productCost(prod,S){
   var total=fil+pw.cost+other+consumables;
   return {fil:fil,elec:pw.cost,kwh:pw.kwh,other:other,consumables:consumables,total:total,grams:grams,filKnown:filKnown,elecKnown:elecKnown,consumablesKnown:consumablesKnown,hasCost:hasCost&&complete};
 }
+function productRecipeChangeError(product,lines){
+  if(!product||Math.max(0,num(product.quantityMade))<=0)return '';
+  function totals(items){
+    var map=new Map();
+    (items||[]).forEach(function(line){
+      var key=String(line.key||'').trim();
+      if(!key)return;
+      map.set(key,(map.get(key)||0)+Math.max(0,num(line.grams)));
+    });
+    return map;
+  }
+  var before=totals(product.lines),after=totals(lines),keys=new Set();
+  before.forEach(function(value,key){keys.add(key);});
+  after.forEach(function(value,key){keys.add(key);});
+  var changed=false;
+  keys.forEach(function(key){
+    if(Math.abs((before.get(key)||0)-(after.get(key)||0))>0.000001)changed=true;
+  });
+  return changed
+    ?'This product already has '+Math.max(0,num(product.quantityMade))+' piece(s) recorded as made. Changing its filament recipe would rewrite historical stock usage. Keep the existing recipe or create a separate product for the new recipe.'
+    :'';
+}
+
 function productProductionStockError(lines,quantity,stats,existingLines,existingConsumedQty,soldQty){
   var requiredQty=Math.max(Math.max(0,num(quantity)),Math.max(0,num(soldQty)));
   var required=new Map(),oldUsed=new Map(),names=new Map();
@@ -1714,6 +1737,8 @@ function openProduct(id){
     var existingMade=p?Math.max(0,num(p.quantityMade)):0;
     var marketedQty=p?productMarketingQty(p.id,null):0;
     var existingConsumedQty=Math.max(existingMade,soldQty+marketedQty);
+    var recipeError=productRecipeChangeError(p,used);
+    if(recipeError)return fail(form,recipeError);
     var stockError=productProductionStockError(used,madeQty,statsNow,p?(p.lines||[]):[],existingConsumedQty,soldQty+marketedQty);
     if(stockError)return fail(form,stockError);
     /* Unknown print time, electricity and selling price are allowed; unknown costs must not be inferred as real zeroes. */
