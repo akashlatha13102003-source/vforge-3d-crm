@@ -397,6 +397,20 @@ test('Google Sheets auto-sync covers every collection that contributes to report
   assert.match(source, /queueAutoSheetsSync\(action\+'\:'\+col\)/);
 });
 
+test('Google Sheets receipt polling retries when JSONP loads without invoking its callback', () => {
+  const start = source.indexOf('function syncGoogleSheets(silent)');
+  const end = source.indexOf('function reportCsv(rows)', start);
+  assert.notEqual(start, -1, 'Google Sheets sync function must exist');
+  const sync = source.slice(start, end);
+  assert.match(sync, /receiptCallbackSeen=false/);
+  assert.match(sync, /script\.onload=function\(\)/,
+    'successful script load without JSONP callback must be detected');
+  assert.match(sync, /!finished&&!receiptCallbackSeen&&!pollTimer/,
+    'a missing callback must schedule another receipt poll');
+  assert.match(sync, /receiptCallbackSeen=true/,
+    'valid JSONP callback must prevent duplicate fallback polling');
+});
+
 test('automatic Google Sheets sync preserves queued changes and retries transient failures', () => {
   const start = source.indexOf('function queueAutoSheetsSync(reason,retryCount)');
   const end = source.indexOf('function syncStateAfterSave(col)', start);
