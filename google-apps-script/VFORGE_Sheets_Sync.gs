@@ -244,12 +244,26 @@ function doPost(e) {
     // Google Sheets cannot commit multiple tab writes atomically. Restore the
     // previous report contents if any report write/verification step failed.
     if (reportBackup && ss) {
+      var rollbackError = null;
       try {
         restoreReportSheets_(ss, reportBackup, changedReports);
-        SpreadsheetApp.flush();
       } catch (rollbackErr) {
-        Logger.log('VFORGE REPORT ROLLBACK FAILED: ' + String(rollbackErr && rollbackErr.stack ? rollbackErr.stack : rollbackErr));
-        message += '\\nReport rollback also failed: ' + String(rollbackErr);
+        rollbackError = rollbackErr;
+      }
+      // Flush even when the rollback helper reports per-tab failures: it has
+      // still attempted the remaining tabs, and those successful restores
+      // must be committed before failure handling continues.
+      try {
+        SpreadsheetApp.flush();
+      } catch (flushErr) {
+        Logger.log('VFORGE REPORT ROLLBACK FLUSH FAILED: ' +
+          String(flushErr && flushErr.stack ? flushErr.stack : flushErr));
+        message += '\\nReport rollback flush also failed: ' + String(flushErr);
+      }
+      if (rollbackError) {
+        Logger.log('VFORGE REPORT ROLLBACK FAILED: ' +
+          String(rollbackError && rollbackError.stack ? rollbackError.stack : rollbackError));
+        message += '\\nReport rollback also failed: ' + String(rollbackError);
       }
     }
 
