@@ -796,8 +796,10 @@ function archiveOldSyncLogs_(ss) {
 
   // Archive each month in batches. Existing Request IDs are checked before
   // appending so a retry after a partial failure cannot duplicate archived rows.
+  var archiveFailures = [];
   Object.keys(groups).sort().forEach(function(monthKey) {
     var archiveName = 'Sync Log Archive ' + monthKey;
+    try {
     var archive = ss.getSheetByName(archiveName) || ss.insertSheet(archiveName);
     removeVforgeProtection_(archive);
 
@@ -851,8 +853,27 @@ function archiveOldSyncLogs_(ss) {
       archive.getRange(1, 1, 1, archiveHeaders.length).setFontWeight('bold');
       archive.autoResizeColumns(1, archiveHeaders.length);
     }
-    protectReportSheet_(ss, archiveName);
+    } catch (archiveErr) {
+      var archiveDetail = String(archiveErr && archiveErr.message ? archiveErr.message : archiveErr);
+      archiveFailures.push(archiveName + ': ' + archiveDetail);
+    } finally {
+      // Every archive tab gets a protection attempt even if creation, schema
+      // expansion, row append, or formatting fails partway through.
+      try {
+        protectReportSheet_(ss, archiveName);
+      } catch (protectErr) {
+        var protectDetail = String(protectErr && protectErr.message ? protectErr.message : protectErr);
+        archiveFailures.push(archiveName + ' protection: ' + protectDetail);
+      }
+    }
   });
+
+  // Keep the source rows intact unless every archive batch and protection
+  // attempt completed successfully. Retrying is safe because request IDs are
+  // checked in each archive before appending.
+  if (archiveFailures.length) {
+    throw new Error('Sync Log archive maintenance failed: ' + archiveFailures.join('; '));
+  }
 
   // All archive writes completed. Preserve the header and newest 1,000 rows.
   sh.deleteRows(2, archiveCount);
