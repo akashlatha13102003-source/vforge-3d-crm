@@ -49,6 +49,10 @@ Audit snapshot: 2026-12-06.
 
 - **Recipe edits could change historical usage when sales or Marketing existed before production was logged.** Draft PR #124 extends recipe immutability to production, sales, and Marketing demand. CI passed.
 - **Deleting a produced or referenced product could remove the recipe needed to calculate historical filament and consumable usage.** Draft PR #125 blocks deletion when production exists or sales, Marketing, or branch transfers reference the product; unused unreferenced products remain deletable. CI passed.
+## Supply history deletion
+
+- **Deleting a supply item could erase purchase and manual-usage history.** The existing guard only checked product-recipe references. This branch adds a shared deletion guard that blocks deletion when purchase records, manual usage records, or product recipes reference the supply; an unused item with no history remains deletable. Regression tests cover all four cases. This is a draft code change only.
+
 ## Backup validation
 
 - **Recipe history also needed protection when sales or Marketing existed before production was logged.** Draft PR #124 extends the recipe immutability guard to production, sales, and Marketing demand, with regression coverage for zero-production records. CI status is pending.
