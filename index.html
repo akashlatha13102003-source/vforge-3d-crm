@@ -540,6 +540,7 @@ function errMsg(e){
   return (e&&e.message)||'Could not save. Try again.';
 }
 var sheetsSyncStatus={state:'idle',message:''};
+var activeSheetsSyncPromise=null;
 function setSheetsSyncStatus(status,message){
   sheetsSyncStatus.state=status||'idle';
   sheetsSyncStatus.message=message||'';
@@ -580,6 +581,14 @@ function queueAutoSheetsSync(reason,retryCount){
       }
     },function(error){
       autoSheetsBusy=false;
+      // A timeout is ambiguous: Apps Script may still be writing the reports.
+      // Never start an automatic retry or drain queued changes until the user
+      // has checked the Sync Log and deliberately retries.
+      if(error&&error.ambiguous){
+        setSheetsSyncStatus('unknown','Sheets sync outcome unknown. The server may still be processing; check Sync Log before retrying.');
+        if(window.console&&console.warn)console.warn('Google Sheets sync outcome is unknown; automatic retry suppressed:',error);
+        return;
+      }
       // A change queued during this request must still be sent, even if this
       // attempt failed. Otherwise retry the latest state twice for transient
       // network or Apps Script hiccups.
@@ -2119,6 +2128,8 @@ function recordSheetsSyncVerified(verifiedAt){
   });
 }
 function syncGoogleSheets(silent){
+  // Share one in-flight sync across manual and automatic callers in this tab.
+  if(activeSheetsSyncPromise)return activeSheetsSyncPromise;
   var url=(state.settings.googleSheetsUrl||'').trim();
   if(!url){
     setSheetsSyncStatus('failed','Google Sheets URL is not configured. Add it in Settings.');
@@ -2151,7 +2162,7 @@ function syncGoogleSheets(silent){
   var body=new URLSearchParams();
   body.append('payload',JSON.stringify(payloadObject));
 
-  return new Promise(function(resolve,reject){
+  activeSheetsSyncPromise=new Promise(function(resolve,reject){
     var finished=false,started=Date.now(),pollTimer=null,timeoutTimer=null,syncFrame=null,receiptCallbackSeen=false;
     function cleanup(){
       if(pollTimer)clearTimeout(pollTimer);
@@ -2164,9 +2175,11 @@ function syncGoogleSheets(silent){
       finished=true;cleanup();
       recordSheetsSyncAttempt(started).then(function(){
         if(error){
-          setSheetsSyncStatus('failed','Sheets sync failed: '+String(error));
-          if(!silent)toast('Google Sheets sync failed: '+error,true);
-          reject(new Error(error));
+          setSheetsSyncStatus(error&&error.ambiguous?'unknown':'failed',error&&error.ambiguous?'Sheets sync outcome unknown. Check Sync Log before retrying.':'Sheets sync failed: '+String(error));
+          if(!silent)toast(error&&error.ambiguous?'Google Sheets sync outcome is unknown. Check Sync Log before retrying.':'Google Sheets sync failed: '+error,true);
+          var failure=error instanceof Error?error:new Error(String(error));
+          failure.ambiguous=!!(error&&error.ambiguous);
+          reject(failure);
           return;
         }
         recordSheetsSyncVerified(receipt.syncedAt).then(function(saved){
@@ -2191,7 +2204,7 @@ function syncGoogleSheets(silent){
       script.async=true;
       script.onerror=function(){
         script.remove();
-        if(Date.now()-started>60000)finish('Could not retrieve the server receipt. Check the Apps Script deployment and Sync Log.');
+        if(Date.now()-started>300000){var receiptError=new Error('Could not retrieve the server receipt after 5 minutes. Check Apps Script Executions and Sync Log before retrying.');receiptError.ambiguous=true;finish(receiptError);}
         else pollTimer=setTimeout(pollReceipt,1000);
       };
       // A JSONP request can load an HTML/login/error response with HTTP 200.
@@ -2229,9 +2242,14 @@ function syncGoogleSheets(silent){
         finish(receipt.error||'Google Apps Script did not verify the report write.');
       }
     };
+    // Apps Script writes and protects seven report tabs. Allow a bounded
+    // five-minute receipt window (below the Apps Script execution ceiling).
+    // Expiry is explicitly ambiguous and must not trigger another POST.
     timeoutTimer=setTimeout(function(){
-      finish('Timed out after 60 seconds waiting for Google Sheets. The request may still be processing; check Sync Log before retrying.');
-    },60000);
+      var timeoutError=new Error('Timed out after 5 minutes waiting for Google Sheets. The request may still be processing; check Apps Script Executions and Sync Log before retrying.');
+      timeoutError.ambiguous=true;
+      finish(timeoutError);
+    },300000);
 
     // Submit through a hidden HTML form targeted at an iframe. This uses a
     // standard application/x-www-form-urlencoded POST, which Apps Script
@@ -2264,7 +2282,14 @@ function syncGoogleSheets(silent){
     // The JSONP receipt remains the authority; a form submission alone is
     // not treated as a successful sync.
     pollTimer=setTimeout(pollReceipt,500);
+  }).then(function(receipt){
+    activeSheetsSyncPromise=null;
+    return receipt;
+  },function(error){
+    activeSheetsSyncPromise=null;
+    throw error;
   });
+  return activeSheetsSyncPromise;
 }
 
 function reportCsv(rows){
