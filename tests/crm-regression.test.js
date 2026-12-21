@@ -620,6 +620,27 @@ test('Google Sheets receipt polling retries when JSONP loads without invoking it
     'valid JSONP callback must prevent duplicate fallback polling');
 });
 
+test('Google Sheets timeout is treated as an ambiguous outcome and waits five minutes', () => {
+  const start = source.indexOf('function syncGoogleSheets(silent)');
+  const end = source.indexOf('function reportCsv(rows)', start);
+  const sync = source.slice(start, end);
+  assert.match(sync, /timeoutError\.ambiguous=true/);
+  assert.match(sync, /\},300000\)/, 'receipt polling must allow a bounded five-minute window');
+  assert.match(sync, /activeSheetsSyncPromise\)return activeSheetsSyncPromise/,
+    'manual and automatic callers must share one in-flight request');
+});
+
+test('automatic Sheets sync does not retry or drain queued work after an ambiguous timeout', () => {
+  const start = source.indexOf('function queueAutoSheetsSync(reason,retryCount)');
+  const end = source.indexOf('function syncStateAfterSave(col)', start);
+  const queue = source.slice(start, end);
+  const ambiguous = queue.indexOf('if(error&&error.ambiguous)');
+  const retry = queue.indexOf('if(attempts<2)');
+  assert.ok(ambiguous >= 0 && ambiguous < retry,
+    'ambiguous timeout must stop before retry scheduling');
+  assert.match(queue.slice(ambiguous, retry), /automatic retry suppressed/);
+});
+
 test('automatic Google Sheets sync preserves queued changes and retries transient failures', () => {
   const start = source.indexOf('function queueAutoSheetsSync(reason,retryCount)');
   const end = source.indexOf('function syncStateAfterSave(col)', start);
