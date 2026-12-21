@@ -57,6 +57,8 @@ Audit snapshot: 2026-12-06.
 - **Backup records without stable IDs were previously accepted by the read-only preview.** Draft PR #123 requires every record in each exported collection to have a non-empty string ID and keeps duplicate IDs as explicit warnings. The preview remains read-only; no restore/import path is introduced. CI passed.
 ## Google Sheets hardening status
 
+- **A 60-second browser timeout was treated like a definitive failure even though the UI warned that Apps Script might still be processing.** The auto-sync retry path could therefore submit another full report while the earlier execution was still active. This branch shares one in-flight request across callers, extends receipt polling to five minutes, and suppresses automatic retries/queued follow-up syncs after an ambiguous timeout. It does not establish why a live Apps Script execution exceeds 60 seconds; production execution logs and Sync Log evidence are still required.
+
 - Draft PRs #111–#113 address receipt commit ordering, best-effort receipt cleanup, and archive protection after partial failures.
 - Draft PR #114 addresses JSONP receipt polling fallback.
 - Draft PR #115 makes protection-removal errors visible.
